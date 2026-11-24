@@ -76,6 +76,48 @@ class MenuRegistryTest extends TestCase
         $this->assertSame('Tools', $this->registry->activeLabel('vela.admin.tools.cloudflare'));
     }
 
+    public function test_active_route_names_the_item_the_sidebar_marks(): void
+    {
+        $this->registry->register('pages', ['label' => 'Pages', 'route' => 'vela.admin.pages.index']);
+
+        $this->assertSame('vela.admin.pages.index', $this->registry->activeRoute('vela.admin.pages.edit'));
+        $this->assertNull($this->registry->activeRoute('vela.admin.posts.index'));
+    }
+
+    public function test_an_item_claims_more_routes_with_active_patterns(): void
+    {
+        $this->registry->register('hosting', [
+            'label'  => 'Hosting',
+            'route'  => 'hosting.staff.sites.index',
+            'active' => 'hosting.staff.*',
+        ]);
+        $this->registry->register('reports', [
+            'label'  => 'Reports',
+            'route'  => 'reports.index',
+            'active' => ['reports.*', 'exports.*'],
+        ]);
+
+        $this->assertSame('Hosting', $this->registry->activeLabel('hosting.staff.partners.show'));
+        $this->assertSame('hosting.staff.sites.index', $this->registry->activeRoute('hosting.staff.audit.index'));
+        $this->assertSame('Reports', $this->registry->activeLabel('exports.download'));
+        $this->assertNull($this->registry->activeLabel('hosting.partner.index'));
+    }
+
+    public function test_a_child_route_beats_its_parents_active_pattern(): void
+    {
+        $this->registry->register('hosting', [
+            'label'    => 'Hosting',
+            'route'    => 'hosting.staff.sites.index',
+            'active'   => 'hosting.staff.*',
+            'children' => [
+                ['label' => 'Partners', 'route' => 'hosting.staff.partners.index'],
+            ],
+        ]);
+
+        $this->assertSame('Partners', $this->registry->activeLabel('hosting.staff.partners.show'));
+        $this->assertSame('Hosting', $this->registry->activeLabel('hosting.staff.servers.index'));
+    }
+
     public function test_active_label_is_null_when_nothing_matches(): void
     {
         $this->registry->register('pages', ['label' => 'Pages', 'route' => 'vela.admin.pages.index']);

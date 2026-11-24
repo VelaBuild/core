@@ -6,6 +6,10 @@
     </div>
 
     <nav class="vela-sidebar-nav">
+        @php
+            // The item (or child) the current screen belongs to; see MenuRegistry::activeEntry().
+            $activeRoute = app(\VelaBuild\Core\Vela::class)->menus()->activeRoute(request()->route()?->getName());
+        @endphp
         @foreach(app(\VelaBuild\Core\Vela::class)->menus()->grouped() as $group => $items)
             @php
                 // A group whose every item is gated away would still print its
@@ -23,9 +27,8 @@
                 @foreach($items as $name => $item)
                     @if(!empty($item['children']))
                         @php
-                            $isActive = collect($item['children'])->contains(function($child) {
-                                return request()->routeIs($child['route'] . '*');
-                            });
+                            $isActive = $activeRoute !== null && ($item['route'] === $activeRoute
+                                || collect($item['children'])->contains(fn ($child) => ($child['route'] ?? null) === $activeRoute));
                         @endphp
                         @if($item['gate'])
                             @can($item['gate'])
@@ -37,13 +40,13 @@
                                     @foreach($item['children'] as $childName => $child)
                                         @if($child['gate'])
                                             @can($child['gate'])
-                                                <a href="{{ route($child['route']) }}" class="vela-sidebar-link {{ request()->routeIs($child['route'] . '*') ? 'is-active' : '' }}">
+                                                <a href="{{ route($child['route']) }}" class="vela-sidebar-link {{ ($child['route'] ?? null) === $activeRoute ? 'is-active' : '' }}">
                                                     <i class="fa-fw {{ ($child['icon'] ?? 'fa-circle') }} ico"></i>
                                                     {{ trans($child['label']) }}
                                                 </a>
                                             @endcan
                                         @else
-                                            <a href="{{ route($child['route']) }}" class="vela-sidebar-link {{ request()->routeIs($child['route'] . '*') ? 'is-active' : '' }}">
+                                            <a href="{{ route($child['route']) }}" class="vela-sidebar-link {{ ($child['route'] ?? null) === $activeRoute ? 'is-active' : '' }}">
                                                 <i class="fa-fw {{ ($child['icon'] ?? 'fa-circle') }} ico"></i>
                                                 {{ trans($child['label']) }}
                                             </a>
@@ -60,13 +63,13 @@
                                 @foreach($item['children'] as $childName => $child)
                                     @if($child['gate'])
                                         @can($child['gate'])
-                                            <a href="{{ route($child['route']) }}" class="vela-sidebar-link {{ request()->routeIs($child['route'] . '*') ? 'is-active' : '' }}">
+                                            <a href="{{ route($child['route']) }}" class="vela-sidebar-link {{ ($child['route'] ?? null) === $activeRoute ? 'is-active' : '' }}">
                                                 <i class="fa-fw {{ ($child['icon'] ?? 'fa-circle') }} ico"></i>
                                                 {{ trans($child['label']) }}
                                             </a>
                                         @endcan
                                     @else
-                                        <a href="{{ route($child['route']) }}" class="vela-sidebar-link {{ request()->routeIs($child['route'] . '*') ? 'is-active' : '' }}">
+                                        <a href="{{ route($child['route']) }}" class="vela-sidebar-link {{ ($child['route'] ?? null) === $activeRoute ? 'is-active' : '' }}">
                                             <i class="fa-fw {{ ($child['icon'] ?? 'fa-circle') }} ico"></i>
                                             {{ trans($child['label']) }}
                                         </a>
@@ -78,7 +81,7 @@
                         @php
                             $isLiteral = str_starts_with($item['route'], '#') || str_starts_with($item['route'], 'http');
                             $menuHref = $isLiteral ? '#' : route($item['route']);
-                            $menuActive = !$isLiteral && request()->routeIs($item['route'] . '*');
+                            $menuActive = !$isLiteral && $item['route'] === $activeRoute;
                             $menuId = $isLiteral ? 'menu-' . $name : '';
                         @endphp
                         @if($item['gate'])

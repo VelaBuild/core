@@ -101,6 +101,9 @@ $this->app->booted(function () {
         'order' => 50,
         'route' => 'vela.admin.yourthing.index',
         'gate'  => 'yourthing_access',
+        // Optional: more routes that mark this item as current in the sidebar
+        // and breadcrumb. Without it the item covers vela.admin.yourthing.*.
+        // 'active' => ['vela.admin.yourthing.*', 'vela.admin.yourreports.*'],
     ]);
 });
 ```
