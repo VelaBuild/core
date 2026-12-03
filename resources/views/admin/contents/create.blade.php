@@ -288,7 +288,10 @@ Dropzone.options.galleryDropzone = {
         try { baseData = JSON.parse(document.getElementById('content_json').value || 'null'); } catch(e) { baseData = null; }
 
         var editorTools = {
-            header: Header, list: List, quote: Quote, table: Table, embed: Embed,
+            // Without the inline toolbar a block keeps no formatting at all: saving an article
+            // removed the bold and the links from its lists.
+            header: { class: Header, inlineToolbar: true }, list: { class: List, inlineToolbar: true },
+            quote: { class: Quote, inlineToolbar: true }, table: { class: Table, inlineToolbar: true }, embed: Embed,
             image: {
                 class: ImageTool,
                 config: {
