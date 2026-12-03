@@ -300,6 +300,9 @@
         // looks blank, or images resolve as relative paths against the host.
         function parseEditorJson(raw) {
             if (!raw) return null;
+            // The editor only keeps <b> and <i>. Articles written from Markdown use <strong> and
+            // <em>, so without this, opening and saving one silently removed its bold and italics.
+            raw = raw.replace(/<(\\?\/?)strong\b/gi, '<$1b').replace(/<(\\?\/?)em\b/gi, '<$1i');
             try { return JSON.parse(raw); } catch(e) {}
             try {
                 var fixed = raw
@@ -314,7 +317,10 @@
         var baseData = parseEditorJson(document.getElementById('content_json').value);
 
         var editorTools = {
-            header: Header, list: List, quote: Quote, table: Table, embed: Embed,
+            // Without the inline toolbar a block keeps no formatting at all: saving an article
+            // removed the bold and the links from its lists.
+            header: { class: Header, inlineToolbar: true }, list: { class: List, inlineToolbar: true },
+            quote: { class: Quote, inlineToolbar: true }, table: { class: Table, inlineToolbar: true }, embed: Embed,
             image: {
                 class: ImageTool,
                 config: {

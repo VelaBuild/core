@@ -542,11 +542,17 @@ PageEditor.registerBlockType = function(name, config) {
 
     // --- Internal helpers used by built-in block types ---
 
+    // EditorJS only keeps <b> and <i>. Text written from Markdown uses <strong> and <em>, which it
+    // drops on save.
+    function keepEmphasis(content) {
+        return JSON.parse(JSON.stringify(content).replace(/<(\/?)strong\b/gi, '<$1b').replace(/<(\/?)em\b/gi, '<$1i'));
+    }
+
     function initEditorJS(block) {
         if (editorJsInstance) { try { editorJsInstance.destroy(); } catch(e) {} editorJsInstance = null; }
         var csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
         var uploadUrl = getUploadUrl();
-        var data = block.content && block.content.blocks ? block.content : { blocks: [] };
+        var data = block.content && block.content.blocks ? keepEmphasis(block.content) : { blocks: [] };
         editorJsInstance = new EditorJS({
             holder: 'block-editorjs',
             data: data,
@@ -554,7 +560,7 @@ PageEditor.registerBlockType = function(name, config) {
             // field, so this is the only place typing here announces itself.
             onChange: function() { _blockEditTouched = true; },
             tools: {
-                header: Header,
+                header: { class: Header, inlineToolbar: true },
                 image: {
                     class: ImageTool,
                     config: {
@@ -578,12 +584,12 @@ PageEditor.registerBlockType = function(name, config) {
                         }
                     }
                 },
-                list: List,
-                checklist: Checklist,
-                quote: Quote,
+                list: { class: List, inlineToolbar: true },
+                checklist: { class: Checklist, inlineToolbar: true },
+                quote: { class: Quote, inlineToolbar: true },
                 warning: Warning,
                 delimiter: Delimiter,
-                table: Table,
+                table: { class: Table, inlineToolbar: true },
                 embed: Embed,
                 inlineCode: InlineCode,
                 marker: Marker,
