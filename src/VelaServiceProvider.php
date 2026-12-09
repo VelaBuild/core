@@ -186,6 +186,8 @@ class VelaServiceProvider extends ServiceProvider
                 ->name('vela.offline');
             Route::get('/robots.txt', [\VelaBuild\Core\Http\Controllers\Public\RobotsController::class, 'show'])
                 ->name('vela.robots');
+            Route::get('/sitemap.xml', [\VelaBuild\Core\Http\Controllers\Public\SitemapController::class, 'show'])
+                ->name('vela.sitemap');
         });
 
         // Public routes must load LAST to avoid catch-all swallowing host routes
@@ -347,6 +349,16 @@ class VelaServiceProvider extends ServiceProvider
         \VelaBuild\Core\Models\PageRow::deleted( fn ($m) => $cachePurge->deletedPageRow($m));
         \VelaBuild\Core\Models\PageBlock::saved( fn ($m) => $cachePurge->savedPageBlock($m));
         \VelaBuild\Core\Models\PageBlock::deleted(fn ($m) => $cachePurge->deletedPageBlock($m));
+
+        // /sitemap.xml is cached for an hour; a published, renamed or
+        // deleted page or post should show up in it straight away.
+        $forgetSitemap = fn () => \VelaBuild\Core\Http\Controllers\Public\SitemapController::forget();
+        \VelaBuild\Core\Models\Page::saved($forgetSitemap);
+        \VelaBuild\Core\Models\Page::deleted($forgetSitemap);
+        \VelaBuild\Core\Models\Content::saved($forgetSitemap);
+        \VelaBuild\Core\Models\Content::deleted($forgetSitemap);
+        \VelaBuild\Core\Models\Category::saved($forgetSitemap);
+        \VelaBuild\Core\Models\Category::deleted($forgetSitemap);
     }
 
     /**
