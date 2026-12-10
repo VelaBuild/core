@@ -8,6 +8,7 @@ use VelaBuild\Core\Models\Category;
 use VelaBuild\Core\Models\Content;
 use VelaBuild\Core\Models\Page;
 use VelaBuild\Core\Models\VelaConfig;
+use VelaBuild\Core\Services\PublicRoutes;
 use VelaBuild\Core\Tests\PackageTestCase;
 
 /**
@@ -18,10 +19,39 @@ class SitemapTest extends PackageTestCase
 {
     use DatabaseTransactions;
 
+    private string $staticDir;
+
     protected function setUp(): void
     {
         parent::setUp();
         SitemapController::forget();
+        PublicRoutes::flush();
+        // Saving a page or post writes static files, and every /posts request
+        // imports from them: a shared directory leaks content between tests.
+        $this->staticDir = sys_get_temp_dir() . '/vela-sitemap-test-' . bin2hex(random_bytes(4));
+        mkdir($this->staticDir);
+        config(['vela.static.path' => $this->staticDir]);
+    }
+
+    protected function tearDown(): void
+    {
+        (new \Illuminate\Filesystem\Filesystem())->deleteDirectory($this->staticDir);
+        parent::tearDown();
+    }
+
+    /** A host app's route, registered ahead of the CMS catch-all as it is in a real app. */
+    private function hostRoute(\Illuminate\Routing\Route $route): void
+    {
+        $routes = app('router')->getRoutes();
+        $ordered = new \Illuminate\Routing\RouteCollection();
+        $ordered->add($route);
+        foreach ($routes->getRoutes() as $r) {
+            if ($r !== $route) {
+                $ordered->add($r);
+            }
+        }
+        app('router')->setRoutes($ordered);
+        PublicRoutes::flush();
     }
 
     public function test_lists_home_published_pages_posts_and_categories(): void
@@ -58,6 +88,31 @@ class SitemapTest extends PackageTestCase
         Page::create(['title' => 'Docs', 'slug' => 'docs', 'locale' => 'en', 'status' => 'published']);
 
         $this->assertStringContainsString('/docs</loc>', $this->get('/sitemap.xml')->getContent());
+    }
+
+    public function test_a_page_shadowed_by_a_host_app_route_is_left_out(): void
+    {
+        // vela.build redirects /status to status.vela.build; the CMS page of
+        // the same name can never be reached, so it must not be listed.
+        $this->hostRoute(\Illuminate\Support\Facades\Route::redirect('/status', 'https://status.example', 301));
+        Page::create(['title' => 'Status', 'slug' => 'status', 'locale' => 'en', 'status' => 'published']);
+        Page::create(['title' => 'Pricing', 'slug' => 'pricing', 'locale' => 'en', 'status' => 'published']);
+
+        $xml = $this->get('/sitemap.xml')->getContent();
+
+        $this->assertStringNotContainsString('/status</loc>', $xml);
+        $this->assertStringContainsString('/pricing</loc>', $xml);
+    }
+
+    public function test_empty_listings_are_noindex_and_full_ones_are_not(): void
+    {
+        $this->assertStringContainsString('content="noindex, follow"', $this->get('/posts')->getContent());
+
+        Content::create(['title' => 'Hello world', 'slug' => 'hello-world', 'status' => 'published', 'type' => 'post']);
+
+        $html = $this->get('/posts')->getContent();
+        $this->assertStringNotContainsString('noindex', $html);
+        $this->assertStringContainsString('content="index, follow"', $html);
     }
 
     public function test_restricted_noindex_site_lists_nothing(): void
