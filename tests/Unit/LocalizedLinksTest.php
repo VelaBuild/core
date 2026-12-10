@@ -51,6 +51,24 @@ class LocalizedLinksTest extends TestCase
         $this->assertStringContainsString('href="#reviews"', $out);
     }
 
+    public function test_a_host_app_route_is_not_given_a_language_prefix(): void
+    {
+        // vela.build's sign-up lives at /app/register, a route of the host app
+        // with no translated twin: /th/app/register answered 404 in every language.
+        \Illuminate\Support\Facades\Route::get('/app/register', fn () => 'ok')->name('hosting.register');
+        app('router')->getRoutes()->refreshNameLookups();
+        \VelaBuild\Core\Services\PublicRoutes::flush();
+
+        $out = LocalizedLinks::rewrite(
+            '<a href="https://cafe.test/app/register?plan=pro">Start</a><a href="https://cafe.test/about">About</a>',
+            'th',
+            'pricing'
+        );
+
+        $this->assertStringContainsString('href="https://cafe.test/app/register?plan=pro"', $out);
+        $this->assertStringContainsString('href="https://cafe.test/th/about"', $out);
+    }
+
     public function test_the_language_switcher_leads_to_this_page_in_each_language(): void
     {
         $html = '<a href="https://cafe.test/" data-vela-lang="en">English</a>'

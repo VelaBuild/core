@@ -11,6 +11,7 @@ use VelaBuild\Core\Models\Category;
 use VelaBuild\Core\Models\Content;
 use VelaBuild\Core\Models\Page;
 use VelaBuild\Core\Models\VelaConfig;
+use VelaBuild\Core\Services\PublicRoutes;
 
 /**
  * /sitemap.xml — every public URL of the site: home, published pages,
@@ -60,7 +61,11 @@ class SitemapController extends Controller
 
         $entries = [];
         $add = function (string $path, $lastmod = null) use (&$entries) {
-            $entries[$path] = $lastmod;
+            // Only what the CMS itself serves: a host app's route on the same
+            // path (vela.build redirects /status) shadows the page.
+            if (PublicRoutes::answers($path)) {
+                $entries[$path] = $lastmod;
+            }
         };
 
         $home = Page::where('slug', 'home')

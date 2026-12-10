@@ -21,8 +21,11 @@ class CategoryController extends Controller
         }
 
         $metaTags = MetaTagsHelper::forCategoriesIndex();
+        // Categories with no published posts behind them are empty shells.
+        $velaRobots = ($categories->isEmpty() || !Content::where('status', 'published')->exists())
+            ? 'noindex, follow' : null;
 
-        return view(vela_template_view('categories_index'), compact('categories', 'metaTags'));
+        return view(vela_template_view('categories_index'), compact('categories', 'metaTags', 'velaRobots'));
     }
 
     public function show($slug)
@@ -57,7 +60,10 @@ class CategoryController extends Controller
         }
 
         $metaTags = MetaTagsHelper::forCategory($category);
+        // An empty listing is what Google reports as a "soft 404". Keep it
+        // out of the index until it has something in it; links still count.
+        $velaRobots = $posts->isEmpty() ? 'noindex, follow' : null;
 
-        return view(vela_template_view('categories_show'), compact('category', 'posts', 'categories', 'metaTags'));
+        return view(vela_template_view('categories_show'), compact('category', 'posts', 'categories', 'metaTags', 'velaRobots'));
     }
 }

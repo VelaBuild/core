@@ -30,7 +30,11 @@ class PostController extends Controller
 
         $metaTags = MetaTagsHelper::forArticlesIndex();
 
-        return view(vela_template_view('articles'), compact('posts', 'categories', 'metaTags'));
+        // An empty listing is what Google reports as a "soft 404". Keep it
+        // out of the index until it has something in it; links still count.
+        $velaRobots = $posts->isEmpty() ? 'noindex, follow' : null;
+
+        return view(vela_template_view('articles'), compact('posts', 'categories', 'metaTags', 'velaRobots'));
     }
 
     public function show($slug)

@@ -78,6 +78,11 @@ class LocalizedLinks
         if (in_array($first, $locales, true) || in_array($first, self::NOT_PAGES, true) || str_contains($first, '.')) {
             return $href;
         }
+        // A host app's own route (/app/register on vela.build) has no
+        // translated twin: /th/app/register would be a 404.
+        if (!PublicRoutes::answers($path === '' ? '/' : $path, $locale)) {
+            return $href;
+        }
 
         return $origin . '/' . $locale . rtrim($path, '/') . $suffix;
     }

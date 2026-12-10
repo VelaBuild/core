@@ -345,8 +345,9 @@ class StaticSiteGenerator
         $metaTags = MetaTagsHelper::forArticlesIndex();
 
         try {
+            $velaRobots = $posts->isEmpty() ? 'noindex, follow' : null;
             view()->share('canonicalUrl', url('/posts'));
-            $html = view(vela_template_view('articles'), compact('posts', 'categories', 'metaTags'))->render();
+            $html = view(vela_template_view('articles'), compact('posts', 'categories', 'metaTags', 'velaRobots'))->render();
             $this->atomicWrite($this->basePath . '/posts/index.html', $html);
         } catch (\Throwable $e) {
             Log::error('StaticSiteGenerator: failed to render posts index: ' . $e->getMessage());
@@ -410,7 +411,8 @@ class StaticSiteGenerator
 
         try {
             view()->share('canonicalUrl', url('/categories/' . Str::slug($category->name)));
-            $html = view(vela_template_view('categories_show'), compact('category', 'posts', 'categories', 'metaTags'))->render();
+            $velaRobots = $posts->isEmpty() ? 'noindex, follow' : null;
+            $html = view(vela_template_view('categories_show'), compact('category', 'posts', 'categories', 'metaTags', 'velaRobots'))->render();
             $this->atomicWrite($this->basePath . '/categories/' . Str::slug($category->name) . '/index.html', $html);
         } catch (\Throwable $e) {
             Log::error('StaticSiteGenerator: failed to render category ' . $category->name . ': ' . $e->getMessage());
@@ -431,8 +433,10 @@ class StaticSiteGenerator
         $metaTags = MetaTagsHelper::forCategoriesIndex();
 
         try {
+            $velaRobots = ($categories->isEmpty() || !Content::where('status', 'published')->exists())
+                ? 'noindex, follow' : null;
             view()->share('canonicalUrl', url('/categories'));
-            $html = view(vela_template_view('categories_index'), compact('categories', 'metaTags'))->render();
+            $html = view(vela_template_view('categories_index'), compact('categories', 'metaTags', 'velaRobots'))->render();
             $this->atomicWrite($this->basePath . '/categories/index.html', $html);
         } catch (\Throwable $e) {
             Log::error('StaticSiteGenerator: failed to render categories index: ' . $e->getMessage());
