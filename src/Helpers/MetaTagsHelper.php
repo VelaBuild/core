@@ -49,6 +49,34 @@ class MetaTagsHelper
     }
 
     /**
+     * The article as schema.org data, ready to print inside a script tag.
+     *
+     * @param array<string, mixed> $metaTags from forContent()
+     */
+    public static function articleSchema(Content $content, array $metaTags): string
+    {
+        $site = [
+            '@type' => 'Organization',
+            'name' => $metaTags['article_author'],
+            'url' => url('/'),
+        ];
+
+        return (string) json_encode(array_filter([
+            '@context' => 'https://schema.org',
+            '@type' => 'BlogPosting',
+            'headline' => $content->translated_title,
+            'description' => $content->translated_description,
+            'image' => $content->main_image ? $metaTags['og_image'] : null,
+            'datePublished' => $metaTags['article_published_time'],
+            'dateModified' => $metaTags['article_modified_time'],
+            'author' => $site,
+            'publisher' => $site,
+            'articleSection' => $metaTags['article_section'],
+            'mainEntityOfPage' => $metaTags['canonical_url'],
+        ]), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
      * Generate meta tags for category
      */
     public static function forCategory(Category $category): array
