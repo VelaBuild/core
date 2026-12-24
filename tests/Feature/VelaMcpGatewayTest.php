@@ -82,6 +82,41 @@ class VelaMcpGatewayTest extends PackageTestCase
         }
     }
 
+    public function test_structured_data_is_added_to_a_page_shown_in_its_head_and_undone(): void
+    {
+        $gateway = app(VelaMcpGateway::class);
+        $page = \VelaBuild\Core\Models\Page::create(['title' => 'Find us', 'slug' => 'find-us', 'status' => 'published', 'locale' => 'en']);
+        $id = 'page:'.$page->id;
+        $business = ['@type' => 'LocalBusiness', 'name' => 'Stove </script> Shop', 'address' => ['@type' => 'PostalAddress', 'streetAddress' => '12 High Street']];
+        $propose = fn (array $payload, string $key, string $target) => $gateway->call('propose', ['capability' => 'schema.update', 'target_external_id' => $target,
+            'payload' => $payload, 'rationale' => 'Say where the business is', 'idempotency_key' => $key]);
+        $this->assertContains('schema.update', array_column($gateway->call('site.describe', [])['capabilities'], 'key'));
+
+        $before = $gateway->call('content.get', ['external_id' => $id])['data'];
+        $prepared = $propose(['schema' => [$business]], 'schema-1', $id);
+        $this->assertSame([['op' => 'update', 'target' => $id, 'field' => 'meta.schema', 'before' => [], 'after' => [$business], 'note' => null]], $prepared['diff']['operations']);
+
+        $gateway->call('apply', ['proposal_id' => 'approved', 'external_ref' => $prepared['external_ref']]);
+        $this->assertSame([$business], $gateway->call('content.get', ['external_id' => $id])['data']['meta']['schema']);
+        $html = (string) $this->get('/find-us')->assertOk()->getContent();
+        $this->assertSame(1, preg_match_all('#<script type="application/ld\+json">(.+?)</script>#s', $html, $found));
+        $this->assertEquals(['@context' => 'https://schema.org', '@graph' => [$business]], json_decode($found[1][0], true));
+
+        $gateway->call('revert', ['proposal_id' => 'approved', 'external_ref' => $prepared['external_ref']]);
+        $this->assertNull($page->fresh()->structured_data);
+        $this->assertSame($before['content_hash'], $gateway->call('content.get', ['external_id' => $id])['data']['content_hash']);
+
+        $article = Content::create(['title' => 'Post', 'slug' => 'schema-post', 'content' => '{"blocks":[]}', 'status' => 'published']);
+        foreach ([[['schema' => [$business]], 'article:'.$article->id], [['schema' => []], $id], [['schema' => [['name' => 'No type']]], $id], [['schema' => [$business], 'title' => 'X'], $id]] as $i => [$payload, $target]) {
+            try {
+                $propose($payload, 'schema-refused-'.$i, $target);
+                $this->fail('Expected 422 for case '.$i);
+            } catch (HttpException $e) {
+                $this->assertSame(422, $e->getStatusCode());
+            }
+        }
+    }
+
     public function test_an_unknown_address_is_answered_as_not_found_over_mcp(): void
     {
         // A client only treats an address as free for a new article on a real "not found".

@@ -77,6 +77,16 @@ class MetaTagsHelper
     }
 
     /**
+     * A page's own schema.org objects, ready to print inside a script tag.
+     *
+     * @param array<int, array<string, mixed>> $objects
+     */
+    public static function pageSchema(array $objects): string
+    {
+        return (string) json_encode(['@context' => 'https://schema.org', '@graph' => array_values($objects)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
      * Generate meta tags for category
      */
     public static function forCategory(Category $category): array

@@ -4,6 +4,7 @@ namespace VelaBuild\Core\Mcp;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use VelaBuild\Core\Models\Category;
 use VelaBuild\Core\Models\Content;
@@ -16,7 +17,7 @@ use VelaBuild\Core\Services\ToolSettingsService;
 
 final class VelaMcpGateway
 {
-    private const WRITES = ['content.create', 'content.update', 'content.delete', 'meta.update', 'nav.update', 'scripts.update'];
+    private const WRITES = ['content.create', 'content.update', 'content.delete', 'meta.update', 'schema.update', 'nav.update', 'scripts.update'];
 
     public function call(string $tool, array $args): array
     {
@@ -40,7 +41,13 @@ final class VelaMcpGateway
         // Bodies are read back as blocks, but a client writes an article in Markdown and it is
         // converted here (see writable()); new articles live under /posts/.
         $constraints = ['content.list' => ['max_page_size' => 100], 'content.create' => ['create_path_prefix' => '/posts/', 'featured_image' => true]];
-        return ['capabilities' => array_map(fn ($key) => ['key' => $key, 'mode' => in_array($key, $reads, true) ? 'read' : 'write', 'revertible' => true, 'constraints' => $constraints[$key] ?? []], [...$reads, ...self::WRITES]), 'platform' => 'vela', 'platform_version' => app()->version(), 'adapter_version' => '1.0.0', 'content_types' => ['page', 'article'], 'preferred_body_format' => 'markdown', 'content_mapping' => null, 'limits' => ['max_list_page_size' => 100, 'max_resources_per_proposal' => 1], 'notes' => []];
+        return ['capabilities' => array_map(fn ($key) => ['key' => $key, 'mode' => in_array($key, $reads, true) ? 'read' : 'write', 'revertible' => true, 'constraints' => $constraints[$key] ?? []], [...$reads, ...$this->writes()]), 'platform' => 'vela', 'platform_version' => app()->version(), 'adapter_version' => '1.0.0', 'content_types' => ['page', 'article'], 'preferred_body_format' => 'markdown', 'content_mapping' => null, 'limits' => ['max_list_page_size' => 100, 'max_resources_per_proposal' => 1], 'notes' => []];
+    }
+
+    /** What this site can change now: its database may not have the structured-data column yet. */
+    private function writes(): array
+    {
+        return array_values(array_filter(self::WRITES, fn (string $key): bool => $key !== 'schema.update' || Schema::hasColumn('vela_pages', 'structured_data')));
     }
 
     private function listing(array $args, bool $search = false): array
@@ -116,17 +123,20 @@ final class VelaMcpGateway
     private function resource(Model $model, string $type, bool $body): array
     {
         $snapshot = $this->snapshot($model, $type);
-        return ['external_id' => $type.':'.$model->getKey(), 'type' => $type, 'url' => url(($type === 'article' ? '/posts/' : '/').$model->slug), 'path' => ($type === 'article' ? '/posts/' : '/').$model->slug, 'title' => $model->title, 'body' => $body ? ($type === 'page' ? json_encode($snapshot['rows'], JSON_THROW_ON_ERROR) : $model->content) : null, 'body_format' => 'blocks', 'excerpt' => $type === 'article' ? $model->description : null, 'meta' => ['title' => $type === 'page' ? $model->meta_title : null, 'description' => $type === 'page' ? $model->meta_description : $model->description, 'canonical' => null, 'noindex' => false, 'nofollow' => false, 'og_title' => null, 'og_description' => null, 'og_image_url' => null, 'schema' => [], 'hreflang' => []], 'status' => $model->status, 'published_at' => $type === 'article' ? $model->published_at?->utc()->toIso8601ZuluString() : null, 'modified_at' => $model->updated_at?->utc()->toIso8601ZuluString(), 'author_name' => null, 'taxonomies' => $type === 'article' ? ['category' => $model->categories()->pluck('name')->all()] : [], 'custom_fields' => [], 'parent_external_id' => $type === 'page' && $model->parent_id ? 'page:'.$model->parent_id : null, 'content_hash' => hash('sha256', json_encode($snapshot))];
+        return ['external_id' => $type.':'.$model->getKey(), 'type' => $type, 'url' => url(($type === 'article' ? '/posts/' : '/').$model->slug), 'path' => ($type === 'article' ? '/posts/' : '/').$model->slug, 'title' => $model->title, 'body' => $body ? ($type === 'page' ? json_encode($snapshot['rows'], JSON_THROW_ON_ERROR) : $model->content) : null, 'body_format' => 'blocks', 'excerpt' => $type === 'article' ? $model->description : null, 'meta' => ['title' => $type === 'page' ? $model->meta_title : null, 'description' => $type === 'page' ? $model->meta_description : $model->description, 'canonical' => null, 'noindex' => false, 'nofollow' => false, 'og_title' => null, 'og_description' => null, 'og_image_url' => null, 'schema' => $type === 'page' && is_array($model->structured_data) ? $model->structured_data : [], 'hreflang' => []], 'status' => $model->status, 'published_at' => $type === 'article' ? $model->published_at?->utc()->toIso8601ZuluString() : null, 'modified_at' => $model->updated_at?->utc()->toIso8601ZuluString(), 'author_name' => null, 'taxonomies' => $type === 'article' ? ['category' => $model->categories()->pluck('name')->all()] : [], 'custom_fields' => [], 'parent_external_id' => $type === 'page' && $model->parent_id ? 'page:'.$model->parent_id : null, 'content_hash' => hash('sha256', json_encode($snapshot))];
     }
 
     private function snapshot(Model $model, string $type): array
     {
-        return $type === 'page' ? ['fields' => $model->only(['title','slug','status','meta_title','meta_description','parent_id','order_column']), 'rows' => $model->rows->map(fn ($r) => ['row' => $r->getAttributes(), 'blocks' => $r->blocks->map->getAttributes()->all()])->all()] : ['fields' => $model->only(['title','slug','description','keyword','content','status','published_at']), 'categories' => $model->categories()->pluck('vela_categories.id')->all()];
+        // Named only when a page has some, so a change prepared before the column existed still applies and undoes.
+        $schema = $type === 'page' && is_array($model->structured_data) ? ['structured_data' => $model->structured_data] : [];
+
+        return $type === 'page' ? ['fields' => $model->only(['title','slug','status','meta_title','meta_description','parent_id','order_column']) + $schema, 'rows' => $model->rows->map(fn ($r) => ['row' => $r->getAttributes(), 'blocks' => $r->blocks->map->getAttributes()->all()])->all()] : ['fields' => $model->only(['title','slug','description','keyword','content','status','published_at']), 'categories' => $model->categories()->pluck('vela_categories.id')->all()];
     }
 
     private function prepare(array $args): array
     {
-        abort_unless(in_array($args['capability'] ?? '', self::WRITES, true), 422);
+        abort_unless(in_array($args['capability'] ?? '', $this->writes(), true), 422);
         return DB::transaction(function () use ($args) {
             $existing = VelaMcpProposal::where('idempotency_key', $args['idempotency_key'])->first();
             if ($existing) return $this->handle($existing);
@@ -151,7 +161,7 @@ final class VelaMcpGateway
                 [$type, $id] = $this->target($target);
                 $model = $this->model($type, $id);
                 $before = ['type' => $type, 'snapshot' => $this->snapshot($model, $type), 'resource' => $this->resource($model, $type, true)];
-                if (in_array($args['capability'], ['content.update', 'meta.update'], true)) {
+                if (in_array($args['capability'], ['content.update', 'meta.update', 'schema.update'], true)) {
                     $this->editable($args['capability'], $type, $args['payload'] ?? null);
                     // JSON columns may reorder keys; the diff lists fields in the order asked.
                     $before['order'] = array_keys($args['payload']);
@@ -185,7 +195,7 @@ final class VelaMcpGateway
             foreach ($order as $field) $after[$field] = $proposal->payload[$field];
             $operations = [['op' => 'create', 'target' => $after['path'], 'field' => null, 'before' => null, 'after' => $after, 'note' => 'A new page at this path; reverting this proposal removes it.']];
         } elseif (is_array($order)) {
-            $meta = $proposal->capability === 'meta.update';
+            $meta = in_array($proposal->capability, ['meta.update', 'schema.update'], true);
             $operations = [];
             foreach ($order as $field) {
                 $was = $meta ? ($before['resource']['meta'][$field] ?? null)
@@ -300,7 +310,13 @@ final class VelaMcpGateway
     private function editable(string $capability, string $type, mixed $payload): void
     {
         abort_unless(is_array($payload) && $payload !== [], 422);
-        if ($capability === 'meta.update') {
+        if ($capability === 'schema.update') {
+            // Articles describe themselves (see article-schema), so only a page takes objects of its own.
+            $objects = $payload['schema'] ?? null;
+            abort_unless($type === 'page' && array_keys($payload) === ['schema'] && is_array($objects) && array_is_list($objects) && $objects !== [] && count($objects) <= 20
+                && collect($objects)->every(fn ($object) => is_array($object) && is_string($object['@type'] ?? null) && ! array_key_exists('@context', $object))
+                && strlen((string) json_encode($objects)) <= 50000, 422);
+        } elseif ($capability === 'meta.update') {
             // Articles have no separate SEO title: their title is the headline.
             $allowed = $type === 'page' ? ['title', 'description'] : ['description'];
             abort_unless(array_diff(array_keys($payload), $allowed) === [] && collect($payload)->every(fn ($value) => is_string($value) && mb_strlen($value) <= 500), 422);
@@ -336,6 +352,9 @@ final class VelaMcpGateway
     private function writable(VelaMcpProposal $p, string $type): array
     {
         $payload = $p->payload;
+        if ($p->capability === 'schema.update') {
+            return ['structured_data' => $payload['schema']];
+        }
         if ($p->capability === 'meta.update') {
             return $type === 'page'
                 ? array_filter(['meta_title' => $payload['title'] ?? null, 'meta_description' => $payload['description'] ?? null], fn ($value) => $value !== null)
@@ -361,7 +380,7 @@ final class VelaMcpGateway
     private function write(Model $model, string $type, array $payload): void
     {
         $allowed = $type === 'page'
-            ? ['title','slug','locale','status','meta_title','meta_description','custom_css','custom_js','order_column','parent_id']
+            ? ['title','slug','locale','status','meta_title','meta_description','structured_data','custom_css','custom_js','order_column','parent_id']
             : ['title','slug','description','keyword','content','status','published_at'];
         $fields = array_intersect_key($payload, array_flip($allowed));
         abort_if($model->exists && $fields === [] && ! ($type === 'article' && array_key_exists('taxonomies', $payload)), 422);
@@ -369,7 +388,8 @@ final class VelaMcpGateway
             abort_unless(isset($fields['title']), 422);
             $fields['status'] ??= 'draft';
         }
-        $model->fill($fields)->save();
+        $schema = array_key_exists('structured_data', $fields) ? ['structured_data' => $fields['structured_data']] : [];
+        $model->fill(array_diff_key($fields, $schema))->forceFill($schema)->save();
         if ($type === 'article' && array_key_exists('taxonomies', $payload)) {
             $taxonomies = $payload['taxonomies'];
             abort_unless(is_array($taxonomies) && array_keys($taxonomies) === ['category'] && is_array($taxonomies['category']) && array_is_list($taxonomies['category']), 422);
@@ -417,7 +437,11 @@ final class VelaMcpGateway
 
     private function restore(Model $model, string $type, array $snapshot): void
     {
-        $model->forceFill($snapshot['fields'])->save();
+        $fields = $snapshot['fields'];
+        if ($type === 'page' && ! array_key_exists('structured_data', $fields) && $model->structured_data !== null) {
+            $fields['structured_data'] = null;
+        }
+        $model->forceFill($fields)->save();
         if ($type === 'article') $model->categories()->sync($snapshot['categories']);
     }
 }
