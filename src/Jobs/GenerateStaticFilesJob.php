@@ -19,6 +19,9 @@ class GenerateStaticFilesJob implements ShouldQueue
     public $timeout = 300;
     public $tries = 3;
 
+    /** Set while a full rebuild is asked for and not yet begun. */
+    private const ALL_WANTED = 'static-regen-all-wanted';
+
     protected string $type;
     protected ?int $modelId;
 
@@ -105,14 +108,7 @@ class GenerateStaticFilesJob implements ShouldQueue
 
         switch ($this->type) {
             case 'all':
-                $lock = Cache::lock('static-regen-all', 120);
-                if ($lock->get()) {
-                    try {
-                        $generator->regenerateAll();
-                    } finally {
-                        $lock->release();
-                    }
-                }
+                $this->regenerateAll($generator);
                 break;
             case 'page':
                 $page = \VelaBuild\Core\Models\Page::find($this->modelId);
@@ -135,6 +131,31 @@ class GenerateStaticFilesJob implements ShouldQueue
             case 'categories_index':
                 $generator->generateCategoriesIndex();
                 break;
+        }
+    }
+
+    /**
+     * One full rebuild at a time, and none lost. A page saved while a rebuild runs may already
+     * have been written with its old content, so the running rebuild goes round once more for it
+     * instead of the request being dropped (the last of several quick saves stayed out of date).
+     */
+    private function regenerateAll(StaticSiteGenerator $generator): void
+    {
+        Cache::put(self::ALL_WANTED, true, 600);
+
+        // Each round takes the request before it reads the content, so a save during the round asks
+        // for another. Bounded, so constant saving cannot hold one process for good.
+        for ($round = 0; $round < 5 && Cache::has(self::ALL_WANTED); $round++) {
+            $lock = Cache::lock('static-regen-all', 120);
+            if (!$lock->get()) {
+                return; // The process holding it sees the request when its round ends.
+            }
+            try {
+                Cache::forget(self::ALL_WANTED);
+                $generator->regenerateAll();
+            } finally {
+                $lock->release();
+            }
         }
     }
 }
