@@ -30,5 +30,9 @@ class SharingTagsTest extends PackageTestCase
         $this->assertStringContainsString('name="twitter:title" content="Tweeted"', $html);
 
         $this->assertStringContainsString('property="og:title" content="' . e(config('app.name', 'Vela CMS')) . '"', $this->headOf(''));
+
+        // The same standing description as the page's own description tag (meta-seo).
+        config(['vela.site.description' => 'A café & garage']);
+        $this->assertStringContainsString('property="og:description" content="A café &amp; garage"', $this->headOf(''));
     }
 }
