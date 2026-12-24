@@ -1,7 +1,7 @@
     {{-- What a shared link shows follows the page's own title and description unless the page sets its own. --}}
     @php
         $shareTitle = new \Illuminate\Support\HtmlString(trim($__env->yieldContent('og_title')) ?: trim($__env->yieldContent('title', config('app.name', 'Vela CMS'))));
-        $shareText = new \Illuminate\Support\HtmlString(trim($__env->yieldContent('og_description')) ?: trim($__env->yieldContent('description')));
+        $shareText = new \Illuminate\Support\HtmlString(trim($__env->yieldContent('og_description')) ?: trim($__env->yieldContent('description', config('vela.site.description') ?: config('vela.site.tagline', ''))));
     @endphp
     <!-- Open Graph Meta Tags -->
     <meta property="og:type" content="@yield('og_type', 'website')">
