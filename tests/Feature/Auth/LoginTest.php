@@ -12,6 +12,8 @@ class LoginTest extends TestCase
     {
         $response = $this->get('/vela/login');
         $response->assertStatus(200);
+        // A search for the business must find its website, not its sign-in page.
+        $response->assertSee('<meta name="robots" content="noindex, nofollow">', false);
     }
 
     public function test_login_page_redirects_signed_in_user_to_admin(): void
