@@ -4,8 +4,10 @@ namespace VelaBuild\Core\Tests\Unit;
 
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use VelaBuild\Core\Jobs\GenerateStaticFilesJob;
+use VelaBuild\Core\Services\StaticSiteGenerator;
 use VelaBuild\Core\Tests\TestCase;
 
 /** An edit is live as soon as its static rebuild is written: the CDN is purged then, not later. */
@@ -54,6 +56,45 @@ class StaticRebuildPurgesCdnTest extends TestCase
         GenerateStaticFilesJob::dispatchFresh('home');
 
         Bus::assertDispatchedAfterResponseTimes(GenerateStaticFilesJob::class, 2);
+    }
+
+    public function test_a_save_during_a_full_rebuild_gets_a_rebuild_of_its_own(): void
+    {
+        Cache::flush();
+        $rounds = 0;
+        $generator = \Mockery::mock(StaticSiteGenerator::class);
+        $generator->shouldReceive('writable')->andReturn(true);
+        $generator->shouldReceive('regenerateAll')->andReturnUsing(function () use (&$rounds): void {
+            if (++$rounds === 1) {
+                // Another request saves a page while this rebuild is half done.
+                (new GenerateStaticFilesJob('all'))->handle();
+                $this->assertSame(1, $rounds, 'Two full rebuilds never run at the same time.');
+            }
+        });
+        $this->app->instance(StaticSiteGenerator::class, $generator);
+
+        (new GenerateStaticFilesJob('all'))->handle();
+        $this->assertSame(2, $rounds);
+
+        // Nothing is left over, and the next save is rebuilt once.
+        (new GenerateStaticFilesJob('all'))->handle();
+        $this->assertSame(3, $rounds);
+    }
+
+    public function test_constant_saving_does_not_hold_one_process_for_good(): void
+    {
+        Cache::flush();
+        $rounds = 0;
+        $generator = \Mockery::mock(StaticSiteGenerator::class);
+        $generator->shouldReceive('writable')->andReturn(true);
+        $generator->shouldReceive('regenerateAll')->andReturnUsing(function () use (&$rounds): void {
+            $rounds++;
+            (new GenerateStaticFilesJob('all'))->handle();
+        });
+        $this->app->instance(StaticSiteGenerator::class, $generator);
+
+        (new GenerateStaticFilesJob('all'))->handle();
+        $this->assertSame(5, $rounds);
     }
 
     public function test_a_hosted_site_purges_its_cdn_right_after_the_last_rebuild(): void
