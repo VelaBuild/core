@@ -24,11 +24,15 @@ use VelaBuild\Core\Services\PublicRoutes;
  * Unlisted pages stay out (that is what unlisted means), and a restricted
  * site with noindex gets an empty urlset rather than a list of URLs it has
  * asked search engines not to index. Cached for an hour; content saves
- * flush it via {@see self::forget()}.
+ * flush it via {@see self::forget()}. Plugins add their own pages with
+ * {@see self::source()}.
  */
 class SitemapController extends Controller
 {
     public const CACHE_KEY = 'vela:sitemap.xml';
+
+    /** @var array<string, callable(): iterable<string, \DateTimeInterface|null>> */
+    private static array $sources = [];
 
     private const HREFLANG_MAP = ['dk' => 'da'];
 
@@ -51,6 +55,15 @@ class SitemapController extends Controller
     public static function forget(): void
     {
         Cache::forget(self::CACHE_KEY);
+    }
+
+    /**
+     * Pages a plugin serves on its own routes, listed after the CMS's own: the
+     * callable gives path => last change. Call {@see self::forget()} when they change.
+     */
+    public static function source(string $name, callable $paths): void
+    {
+        self::$sources[$name] = $paths;
     }
 
     private function generate(): string
@@ -104,6 +117,22 @@ class SitemapController extends Controller
             $body .= $this->urlEntry($loc, $lastmod, $locales);
         }
 
+        foreach (self::$sources as $name => $paths) {
+            try {
+                foreach ($paths() as $path => $lastmod) {
+                    $path = '/' . ltrim((string) $path, '/');
+                    if (!array_key_exists($path, $entries)) {
+                        $entries[$path] = $lastmod;
+                        // Not on the CMS's localised routes, so no alternates are claimed.
+                        $body .= $this->urlEntry(url($path), $lastmod, []);
+                    }
+                }
+            } catch (\Throwable $e) {
+                // One plugin's fault never costs the site the rest of its sitemap.
+                Log::warning('Vela: a plugin could not list its pages in the sitemap', ['source' => $name, 'error' => $e->getMessage()]);
+            }
+        }
+
         return $this->wrap($body);
     }
 
@@ -111,7 +140,7 @@ class SitemapController extends Controller
     {
         $out = "  <url>\n    <loc>" . e($loc) . "</loc>\n";
         if ($lastmod) {
-            $out .= '    <lastmod>' . $lastmod->toAtomString() . "</lastmod>\n";
+            $out .= '    <lastmod>' . $lastmod->format(DATE_ATOM) . "</lastmod>\n";
         }
         if (count($locales) > 1) {
             foreach ($locales as $code) {

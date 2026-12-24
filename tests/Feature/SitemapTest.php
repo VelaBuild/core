@@ -54,6 +54,21 @@ class SitemapTest extends PackageTestCase
         PublicRoutes::flush();
     }
 
+    public function test_a_plugin_lists_its_own_pages_and_a_broken_one_costs_nothing(): void
+    {
+        Page::create(['title' => 'Pricing', 'slug' => 'pricing', 'locale' => 'en', 'status' => 'published']);
+        SitemapController::source('broken', fn () => throw new \RuntimeException('no table'));
+        SitemapController::source('shop', fn () => ['shop' => null, '/shop/product/red-kettle' => now()->setDate(2026, 12, 1), '/pricing' => null]);
+
+        $xml = $this->get('/sitemap.xml')->assertOk()->getContent();
+        SitemapController::source('broken', fn () => []);
+        SitemapController::source('shop', fn () => []);
+
+        $this->assertStringContainsString('<loc>' . url('/shop') . '</loc>', $xml);
+        $this->assertMatchesRegularExpression('#/shop/product/red-kettle</loc>\s*<lastmod>2026-12-01T#', $xml);
+        $this->assertSame(1, substr_count($xml, '<loc>' . url('/pricing') . '</loc>'));
+    }
+
     public function test_lists_home_published_pages_posts_and_categories(): void
     {
         Page::create(['title' => 'Home', 'slug' => 'home', 'locale' => 'en', 'status' => 'published']);
