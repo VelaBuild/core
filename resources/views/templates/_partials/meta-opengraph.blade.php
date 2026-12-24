@@ -22,3 +22,4 @@
     <meta name="twitter:image" content="@yield('twitter_image', asset('images/hero-image.jpg'))">
     <meta name="twitter:image:alt" content="@yield('twitter_image_alt', config('app.name', 'Vela CMS'))">
     @include('vela::templates._partials.article-schema')
+    @include('vela::templates._partials.page-schema')

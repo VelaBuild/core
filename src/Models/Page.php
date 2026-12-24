@@ -54,6 +54,10 @@ class Page extends Model implements HasMedia
         'og_image',
     ];
 
+    protected $casts = [
+        'structured_data' => 'array',
+    ];
+
     protected function serializeDate(DateTimeInterface $date)
     {
         return $date->format('Y-m-d H:i:s');
