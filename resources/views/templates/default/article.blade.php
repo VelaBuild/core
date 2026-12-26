@@ -113,7 +113,7 @@ if (!function_exists('renderMarkdown')) {
                                 $content = is_string($post->translated_content) ? json_decode($post->translated_content, true) : $post->translated_content;
                             @endphp
                             @if(isset($content['blocks']) && is_array($content['blocks']))
-                                @foreach($content['blocks'] as $block)
+                                @foreach(\VelaBuild\Core\Support\HeadingLevels::fit($content['blocks']) as $block)
                                     @switch($block['type'])
                                         @case('paragraph')
                                             <p class="mb-4 leading-relaxed">{!! renderMarkdown($block['data']['text'] ?? '') !!}</p>
@@ -121,7 +121,7 @@ if (!function_exists('renderMarkdown')) {
                                         @case('header')
                                             @php
                                                 $level = $block['data']['level'] ?? 2;
-                                                $tag = 'h' . $level;
+                                                $tag = 'h' . $block['data']['tag_level'];
                                             @endphp
                                             <{{ $tag }} class="font-bold text-gray-900 mb-4 mt-6 @if($level == 1) text-3xl @elseif($level == 2) text-2xl @elseif($level == 3) text-xl @else text-lg @endif">{!! renderMarkdown($block['data']['text'] ?? '') !!}</{{ $tag }}>
                                             @break
