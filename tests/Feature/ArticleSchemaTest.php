@@ -76,4 +76,18 @@ class ArticleSchemaTest extends PackageTestCase
         $this->article();
         $this->assertStringNotContainsString('BlogPosting', (string) $this->get('/posts')->assertOk()->getContent());
     }
+
+    public function test_headings_of_the_text_follow_the_title_in_order_and_keep_their_size(): void
+    {
+        $header = fn (string $text, int $level) => ['type' => 'header', 'data' => ['text' => $text, 'level' => $level]];
+        Content::create(['title' => 'Adire', 'slug' => 'adire-steps', 'type' => 'post', 'status' => 'published', 'published_at' => '2026-12-01 08:00:00',
+            'content' => json_encode(['blocks' => [$header('Takeaways', 3), $header('Colour', 4), $header('Washing', 2), $header('By hand', 3), $header('Soap', 6)]])]);
+
+        $html = (string) $this->get('/posts/adire-steps')->assertOk()->getContent();
+        preg_match_all('#<h(\d) class="font-bold[^"]*(text-\w+) "?[^>]*>\s*(?:<p>)?([^<]+)#', $html, $found, PREG_SET_ORDER);
+        $this->assertSame(
+            [['2', 'text-xl', 'Takeaways'], ['3', 'text-lg', 'Colour'], ['2', 'text-2xl', 'Washing'], ['3', 'text-xl', 'By hand'], ['4', 'text-lg', 'Soap']],
+            array_map(fn (array $h) => [$h[1], $h[2], trim($h[3])], $found),
+        );
+    }
 }

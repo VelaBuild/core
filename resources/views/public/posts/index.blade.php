@@ -95,11 +95,11 @@
                     </div>
 
                     <!-- Article Title -->
-                    <h3 class="article-title">
+                    <h2 class="article-title" style="font-size:20px;line-height:1.3">
                         <a href="{{ route('vela.public.posts.show', $post->slug) }}">
                             {{ $post->translated_title }}
                         </a>
-                    </h3>
+                    </h2>
 
                     @if($post->description)
                     <p class="article-description">
