@@ -12,7 +12,8 @@ final class HeadingLevels
 {
     /**
      * Adds `data.tag_level` to every header block: its own level, or one below the heading before
-     * it when that would skip a level. `data.level` still says how big the writer wanted it.
+     * it when that would skip a level, and always below the heading the text stands under.
+     * `data.level` still says how big the writer wanted it.
      *
      * @param  array<int, mixed>  $blocks  editor blocks
      * @param  int  $under  level of the heading the text stands under
@@ -25,7 +26,7 @@ final class HeadingLevels
             if (! is_array($block) || ($block['type'] ?? null) !== 'header') {
                 continue;
             }
-            $level = max(1, min(6, (int) ($block['data']['level'] ?? 2)));
+            $level = max($under + 1, min(6, (int) ($block['data']['level'] ?? 2)));
             $before = min($level, $before + 1);
             $blocks[$i]['data']['tag_level'] = $before;
         }
