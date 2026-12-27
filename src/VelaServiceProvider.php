@@ -41,6 +41,7 @@ class VelaServiceProvider extends ServiceProvider
             return new \VelaBuild\Core\Services\AiProviderManager();
         });
 
+        $this->app->singleton(\VelaBuild\Core\Support\CompletedActions::class);
         $this->app->singleton(\VelaBuild\Core\Services\AssetBundler::class);
 
         $this->app->singleton(\VelaBuild\Core\Services\MenuRenderer::class);
