@@ -20,8 +20,12 @@ class StaticSiteGenerator
      * og:url became /admin/cache/clear, and a dev install served from a
      * subdirectory leaked its script path into every asset URL. The real
      * request is restored afterwards.
+     *
+     * $path is the page's own address: page numbers and share links are built
+     * from the address of the request, and with "/" for every page the articles
+     * list linked to /?page=2 and every share button shared the home page.
      */
-    protected function asVisitor(\Closure $render): void
+    protected function asVisitor(\Closure $render, string $path = '/'): void
     {
         $root = rtrim((string) config('app.url'), '/');
         if ($root === '') {
@@ -31,7 +35,7 @@ class StaticSiteGenerator
         }
         $urls = app('url');
         $previous = app()->bound('request') ? app('request') : null;
-        $visitor = \Illuminate\Http\Request::create($root . '/', 'GET');
+        $visitor = \Illuminate\Http\Request::create($root . '/' . ltrim($path, '/'), 'GET');
         app()->instance('request', $visitor);
         $urls->setRequest($visitor);
         $urls->forceRootUrl($root);
@@ -53,7 +57,9 @@ class StaticSiteGenerator
 
     public function generatePage(Page $page): void
     {
-        $this->asVisitor(fn () => $this->renderPage($page));
+        $slug = $page->slug === 'home' ? '' : $page->slug;
+        $locale = $page->locale === config('vela.primary_language', 'en') ? '' : $page->locale . '/';
+        $this->asVisitor(fn () => $this->renderPage($page), $locale . $slug);
     }
 
     protected function renderPage(Page $page): void
@@ -181,7 +187,7 @@ class StaticSiteGenerator
 
     public function generateContent(Content $content): void
     {
-        $this->asVisitor(fn () => $this->renderContent($content));
+        $this->asVisitor(fn () => $this->renderContent($content), '/posts/' . $content->slug);
     }
 
     protected function renderContent(Content $content): void
@@ -325,7 +331,7 @@ class StaticSiteGenerator
 
     public function generatePostsIndex(): void
     {
-        $this->asVisitor(fn () => $this->renderPostsIndex());
+        $this->asVisitor(fn () => $this->renderPostsIndex(), '/posts');
     }
 
     protected function renderPostsIndex(): void
@@ -383,7 +389,7 @@ class StaticSiteGenerator
 
     public function generateCategoryPage(Category $category): void
     {
-        $this->asVisitor(fn () => $this->renderCategoryPage($category));
+        $this->asVisitor(fn () => $this->renderCategoryPage($category), '/categories/' . Str::slug($category->name));
     }
 
     protected function renderCategoryPage(Category $category): void
@@ -421,7 +427,7 @@ class StaticSiteGenerator
 
     public function generateCategoriesIndex(): void
     {
-        $this->asVisitor(fn () => $this->renderCategoriesIndex());
+        $this->asVisitor(fn () => $this->renderCategoriesIndex(), '/categories');
     }
 
     protected function renderCategoriesIndex(): void
