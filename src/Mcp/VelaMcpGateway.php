@@ -14,6 +14,7 @@ use VelaBuild\Core\Models\Page;
 use VelaBuild\Core\Models\VelaMcpProposal;
 use VelaBuild\Core\Services\AiChat\Tools\MarkdownToEditorJs;
 use VelaBuild\Core\Services\ToolSettingsService;
+use VelaBuild\Core\Support\CompletedActions;
 
 final class VelaMcpGateway
 {
@@ -41,7 +42,7 @@ final class VelaMcpGateway
         // Bodies are read back as blocks, but a client writes an article in Markdown and it is
         // converted here (see writable()); new articles live under /posts/.
         $constraints = ['content.list' => ['max_page_size' => 100], 'content.create' => ['create_path_prefix' => '/posts/', 'featured_image' => true]];
-        return ['capabilities' => array_map(fn ($key) => ['key' => $key, 'mode' => in_array($key, $reads, true) ? 'read' : 'write', 'revertible' => true, 'constraints' => $constraints[$key] ?? []], [...$reads, ...$this->writes()]), 'platform' => 'vela', 'platform_version' => app()->version(), 'adapter_version' => '1.0.0', 'content_types' => ['page', 'article'], 'preferred_body_format' => 'markdown', 'content_mapping' => null, 'limits' => ['max_list_page_size' => 100, 'max_resources_per_proposal' => 1], 'notes' => []];
+        return ['capabilities' => array_map(fn ($key) => ['key' => $key, 'mode' => in_array($key, $reads, true) ? 'read' : 'write', 'revertible' => true, 'constraints' => $constraints[$key] ?? []], [...$reads, ...$this->writes()]), 'platform' => 'vela', 'platform_version' => app()->version(), 'adapter_version' => '1.0.0', 'content_types' => ['page', 'article'], 'preferred_body_format' => 'markdown', 'content_mapping' => null, 'limits' => ['max_list_page_size' => 100, 'max_resources_per_proposal' => 1], 'notes' => [], 'actions' => app(CompletedActions::class)->report()];
     }
 
     /** What this site can change now: its database may not have the structured-data column yet. */
