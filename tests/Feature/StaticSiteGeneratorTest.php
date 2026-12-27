@@ -82,6 +82,29 @@ class StaticSiteGeneratorTest extends PackageTestCase
         $this->assertSame('http://localhost/vela/vela.build/public/admin/cache/clear', request()->url(), 'the real request is restored');
     }
 
+    public function test_page_numbers_and_share_links_keep_the_address_of_their_page(): void
+    {
+        config(['app.url' => 'https://acme.test']);
+        $category = $this->categoryWithAnArticle();
+        for ($i = 0; $i < 12; $i++) {
+            Content::create(['title' => 'Article ' . $i, 'slug' => 'article-' . $i, 'type' => 'post', 'status' => 'published', 'author_id' => 1, 'written_at' => now()])
+                ->categories()->attach($category->id);
+        }
+        $generator = app(StaticSiteGenerator::class);
+        $generator->generatePostsIndex();
+        $generator->generateCategoryPage($category);
+        $generator->generateContent(Content::where('slug', 'beginner-mistakes')->firstOrFail());
+
+        $list = file_get_contents($this->basePath() . '/posts/index.html');
+        $this->assertStringContainsString('https://acme.test/posts?page=2', $list);
+        $this->assertStringNotContainsString('https://acme.test?page=2', $list);
+        $this->assertStringContainsString('https://acme.test/categories/diving-tips?page=2', file_get_contents($this->basePath() . '/categories/diving-tips/index.html'));
+        $article = file_get_contents($this->basePath() . '/posts/beginner-mistakes/index.html');
+        if (str_contains($article, 'sharer.php?u=')) {
+            $this->assertStringContainsString('sharer.php?u=' . urlencode('https://acme.test/posts/beginner-mistakes'), $article);
+        }
+    }
+
     public function test_a_translated_page_is_rendered_in_its_own_language(): void
     {
         $locales = [

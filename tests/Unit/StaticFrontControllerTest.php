@@ -51,6 +51,16 @@ class StaticFrontControllerTest extends TestCase
         $this->assertStringEndsWith('/posts/hello/translations/de.html', $this->get('/de/posts/hello')['file']);
     }
 
+    public function test_later_pages_of_a_list_are_left_to_laravel(): void
+    {
+        file_put_contents("{$this->base}/resources/static/posts/index.html", 'LIST');
+        $this->assertStringEndsWith('/posts/index.html', $this->get('/posts')['file']);
+        $this->assertStringEndsWith('/posts/index.html', $this->get('/posts?page=1')['file']);
+        $this->assertStringEndsWith('/posts/index.html', $this->get('/posts?utm_source=mail')['file']);
+        $this->assertNull($this->get('/posts?page=2'));
+        $this->assertNull($this->get('/posts?utm_source=mail&page=3'));
+    }
+
     public function test_slugs_that_look_like_locales_are_pages(): void
     {
         foreach (['ai-chat', 'my-site', 'uk', 'zh-Hans'] as $slug) {

@@ -106,6 +106,12 @@ final class StaticFrontController
             return null;
         }
 
+        // Only the first page of a list is saved; "?page=2" got it again.
+        parse_str((string) parse_url((string) ($server['REQUEST_URI'] ?? '/'), PHP_URL_QUERY), $query);
+        if (isset($query['page']) && $query['page'] !== '1') {
+            return null;
+        }
+
         $file = self::staticFileFor($basePath . '/resources/static', $scriptDir, $rawPath);
         if ($file === null) {
             return null;
