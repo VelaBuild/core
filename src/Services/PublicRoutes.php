@@ -49,6 +49,21 @@ class PublicRoutes
         return self::$cache[$key];
     }
 
+    /**
+     * Whether the host app registered a route of its own for this path, so that a CMS page with
+     * the same address is never what a visitor gets there. False when nothing answers the path.
+     */
+    public static function takenByHost(string $path): bool
+    {
+        try {
+            $route = Route::getRoutes()->match(Request::create('/' . ltrim($path, '/'), 'GET'));
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        return !$route->isFallback && !str_starts_with((string) $route->getName(), 'vela.');
+    }
+
     private static function isPublicRoute(string $path): bool
     {
         try {
