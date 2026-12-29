@@ -71,6 +71,21 @@ class StaticSiteGenerator
             return;
         }
 
+        // A saved copy is served before the router is asked. On an address the host app answers
+        // itself (a shop page that shows this page's text) it would replace that page.
+        if ($page->slug !== 'home' && PublicRoutes::takenByHost($page->slug)) {
+            $dir = $this->basePath . '/pages/' . $page->slug;
+            if ($this->writable()) {
+                foreach ([$dir . '/index.html', $dir . '/index.tags', ...(glob($dir . '/translations/*') ?: [])] as $file) {
+                    if (is_file($file)) {
+                        unlink($file);
+                    }
+                }
+            }
+
+            return;
+        }
+
         // Load rows.blocks relation if not already loaded
         if (!$page->relationLoaded('rows')) {
             $page->load('rows.blocks');

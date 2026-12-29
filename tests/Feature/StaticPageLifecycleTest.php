@@ -57,6 +57,20 @@ class StaticPageLifecycleTest extends TestCase
         $this->assertFileExists($this->tempPath . '/pages/' . $slug . '/config.json');
     }
 
+    public function test_a_page_on_an_address_the_host_app_answers_gets_no_saved_copy(): void
+    {
+        \Illuminate\Support\Facades\Route::get('/shop/category/him', fn () => 'the shop');
+        $page = Page::factory()->create(['status' => 'published', 'slug' => 'shop/category/him']);
+        $dir = $this->tempPath . '/pages/shop/category/him';
+        @mkdir($dir, 0755, true);
+        file_put_contents($dir . '/index.html', 'an older copy');
+
+        $this->generator->generatePage($page);
+
+        $this->assertFileDoesNotExist($dir . '/index.html');
+        $this->assertFileExists($dir . '/config.json');
+    }
+
     public function test_unpublishing_page_removes_html_keeps_config(): void
     {
         $page = Page::factory()->create(['status' => 'published']);
