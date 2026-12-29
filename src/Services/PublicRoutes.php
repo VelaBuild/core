@@ -50,8 +50,8 @@ class PublicRoutes
     }
 
     /**
-     * Whether the host app registered a route of its own for this path, so that a CMS page with
-     * the same address is never what a visitor gets there. False when nothing answers the path.
+     * Whether a route of the host app or a package (the store's /shop) answers this path, so that a
+     * CMS page with the same address is never what a visitor gets there. False when nothing answers it.
      */
     public static function takenByHost(string $path): bool
     {
@@ -61,7 +61,7 @@ class PublicRoutes
             return false;
         }
 
-        return !$route->isFallback && !str_starts_with((string) $route->getName(), 'vela.');
+        return !$route->isFallback && !str_starts_with((string) $route->getName(), 'vela.public.');
     }
 
     private static function isPublicRoute(string $path): bool

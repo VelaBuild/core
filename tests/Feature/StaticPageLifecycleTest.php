@@ -59,7 +59,7 @@ class StaticPageLifecycleTest extends TestCase
 
     public function test_a_page_on_an_address_the_host_app_answers_gets_no_saved_copy(): void
     {
-        \Illuminate\Support\Facades\Route::get('/shop/category/him', fn () => 'the shop');
+        \Illuminate\Support\Facades\Route::get('/shop/category/{slug}', fn () => 'the shop')->name('vela.store.category');
         $page = Page::factory()->create(['status' => 'published', 'slug' => 'shop/category/him']);
         $dir = $this->tempPath . '/pages/shop/category/him';
         @mkdir($dir, 0755, true);
