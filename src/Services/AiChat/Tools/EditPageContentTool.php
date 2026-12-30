@@ -34,6 +34,7 @@ class EditPageContentTool extends BaseTool
                     'name'         => $row->name,
                     'css_class'    => $row->css_class,
                     'order_column' => $row->order_column,
+                    'look'         => $row->only(PageRow::LOOK),
                     'blocks'       => $row->blocks->map(function ($block) {
                         return [
                             'id'           => $block->id,
@@ -43,6 +44,7 @@ class EditPageContentTool extends BaseTool
                             'type'         => $block->type,
                             'content'      => $block->content,
                             'settings'     => $block->settings,
+                            'look'         => $block->only(PageBlock::LOOK),
                         ];
                     })->toArray(),
                 ];
@@ -109,7 +111,7 @@ class EditPageContentTool extends BaseTool
                 'name'         => $rowData['name'],
                 'css_class'    => $rowData['css_class'],
                 'order_column' => $rowData['order_column'],
-            ]);
+            ] + array_filter($rowData['look'] ?? [], fn ($value) => $value !== null));
 
             foreach ($rowData['blocks'] as $blockData) {
                 PageBlock::create([
@@ -120,7 +122,7 @@ class EditPageContentTool extends BaseTool
                     'type'         => $blockData['type'],
                     'content'      => $blockData['content'],
                     'settings'     => $blockData['settings'],
-                ]);
+                ] + array_filter($blockData['look'] ?? [], fn ($value) => $value !== null));
             }
         }
     }

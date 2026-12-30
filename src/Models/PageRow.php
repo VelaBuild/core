@@ -12,6 +12,9 @@ class PageRow extends Model
 
     public $table = 'vela_page_rows';
 
+    /** How a row looks, as set in the page builder. Whatever copies a page copies these. */
+    public const LOOK = ['background_color', 'background_image', 'text_color', 'text_alignment', 'padding', 'width'];
+
     protected $fillable = [
         'page_id',
         'name',

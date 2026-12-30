@@ -32,6 +32,9 @@ class PageBlock extends Model implements HasMedia
         'cta',
     ];
 
+    /** How a block looks, as set in the page builder. Whatever copies a page copies these. */
+    public const LOOK = ['background_color', 'background_image', 'text_color', 'text_alignment', 'padding'];
+
     protected $fillable = [
         'page_row_id',
         'column_index',

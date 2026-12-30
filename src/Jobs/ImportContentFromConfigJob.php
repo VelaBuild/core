@@ -202,26 +202,7 @@ class ImportContentFromConfigJob implements ShouldQueue
                         'parent_id'        => $config['parent_id'] ?? null,
                     ]);
 
-                    // Recreate rows and blocks
-                    foreach ($config['rows'] ?? [] as $rowData) {
-                        $row = PageRow::create([
-                            'page_id'      => $page->id,
-                            'name'         => $rowData['name'] ?? null,
-                            'css_class'    => $rowData['css_class'] ?? null,
-                            'order_column' => $rowData['order'] ?? 0,
-                        ]);
-                        foreach ($rowData['blocks'] ?? [] as $blockData) {
-                            PageBlock::create([
-                                'page_row_id'  => $row->id,
-                                'column_index' => $blockData['column_index'] ?? 0,
-                                'column_width' => $blockData['column_width'] ?? 12,
-                                'order_column' => $blockData['order'] ?? 0,
-                                'type'         => $blockData['type'],
-                                'content'      => $blockData['content'] ?? null,
-                                'settings'     => $blockData['settings'] ?? null,
-                            ]);
-                        }
-                    }
+                    $this->createRows($page, $config['rows'] ?? []);
                 });
             } elseif ($configModified) {
                 // Update only if config is newer
@@ -239,34 +220,56 @@ class ImportContentFromConfigJob implements ShouldQueue
 
                     // Rebuild rows/blocks
                     DB::transaction(function () use ($existing, $config) {
+                        $looks = $existing->rows()->with('blocks')->get();
                         $existing->rows()->each(function ($row) {
                             $row->blocks()->delete();
                             $row->delete();
                         });
 
-                        foreach ($config['rows'] ?? [] as $rowData) {
-                            $row = PageRow::create([
-                                'page_id'      => $existing->id,
-                                'name'         => $rowData['name'] ?? null,
-                                'css_class'    => $rowData['css_class'] ?? null,
-                                'order_column' => $rowData['order'] ?? 0,
-                            ]);
-                            foreach ($rowData['blocks'] ?? [] as $blockData) {
-                                PageBlock::create([
-                                    'page_row_id'  => $row->id,
-                                    'column_index' => $blockData['column_index'] ?? 0,
-                                    'column_width' => $blockData['column_width'] ?? 12,
-                                    'order_column' => $blockData['order'] ?? 0,
-                                    'type'         => $blockData['type'],
-                                    'content'      => $blockData['content'] ?? null,
-                                    'settings'     => $blockData['settings'] ?? null,
-                                ]);
-                            }
-                        }
+                        $this->createRows($existing, $config['rows'] ?? [], $looks);
                     });
                 }
             }
         }
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, PageRow>|null  $before  the rows these replace: a file written
+     *         before widths and colours were part of it says nothing about them, so they stay
+     */
+    private function createRows(Page $page, array $rows, $before = null): void
+    {
+        foreach ($rows as $at => $rowData) {
+            $was = $before[$at] ?? null;
+            // A file that names a row's width lists everything set on it.
+            $was = $was && $was->name === ($rowData['name'] ?? null) && ! array_key_exists('width', $rowData) ? $was : null;
+            $row = PageRow::create([
+                'page_id'      => $page->id,
+                'name'         => $rowData['name'] ?? null,
+                'css_class'    => $rowData['css_class'] ?? null,
+                'order_column' => $rowData['order'] ?? 0,
+            ] + $this->look(PageRow::LOOK, $rowData, $was));
+            foreach ($rowData['blocks'] ?? [] as $place => $blockData) {
+                $old = $was?->blocks[$place] ?? null;
+                PageBlock::create([
+                    'page_row_id'  => $row->id,
+                    'column_index' => $blockData['column_index'] ?? 0,
+                    'column_width' => $blockData['column_width'] ?? 12,
+                    'order_column' => $blockData['order'] ?? 0,
+                    'type'         => $blockData['type'],
+                    'content'      => $blockData['content'] ?? null,
+                    'settings'     => $blockData['settings'] ?? null,
+                ] + $this->look(PageBlock::LOOK, $blockData, $old && $old->type === $blockData['type'] ? $old : null));
+            }
+        }
+    }
+
+    /** @return array<string, string> */
+    private function look(array $fields, array $data, $was): array
+    {
+        $values = $was ? $was->only($fields) : array_intersect_key($data, array_flip($fields));
+
+        return array_filter($values, fn ($value) => $value !== null);
     }
 
     private function importPosts(string $dir): void

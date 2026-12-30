@@ -8,6 +8,8 @@ use VelaBuild\Core\Helpers\MetaTagsHelper;
 use VelaBuild\Core\Models\Category;
 use VelaBuild\Core\Models\Content;
 use VelaBuild\Core\Models\Page;
+use VelaBuild\Core\Models\PageBlock;
+use VelaBuild\Core\Models\PageRow;
 
 class StaticSiteGenerator
 {
@@ -163,6 +165,7 @@ class StaticSiteGenerator
             return [
                 'name'      => $row->name,
                 'css_class' => $row->css_class,
+                ...array_filter($row->only(PageRow::LOOK), fn ($value) => $value !== null),
                 'order'     => $row->order_column,
                 'blocks'    => $row->blocks->map(function ($block) {
                     return [
@@ -172,6 +175,7 @@ class StaticSiteGenerator
                         'type'         => $block->type,
                         'content'      => $block->content,
                         'settings'     => $block->settings,
+                        ...array_filter($block->only(PageBlock::LOOK), fn ($value) => $value !== null),
                     ];
                 })->values()->toArray(),
             ];
