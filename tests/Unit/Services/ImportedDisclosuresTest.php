@@ -119,4 +119,24 @@ class ImportedDisclosuresTest extends PackageTestCase
         $this->assertStringContainsString('color:red;display:none;', $out);
         $this->assertStringContainsString('data-state="closed"', $out);
     }
+
+    public function test_a_control_with_its_own_handler_is_left_alone(): void
+    {
+        $html = '<button role="tab" aria-controls="p1" aria-selected="true" onclick="setTab(\'chat\')">Chat</button>'
+            . '<div id="p1" role="tabpanel">Build me a landing page for a coastal cafe.</div>';
+
+        $this->assertSame($html, ImportedDisclosures::wire($html));
+    }
+
+    public function test_a_copied_tab_that_was_selected_starts_open(): void
+    {
+        $html = ImportedDisclosures::wire('<div role="tablist">'
+            . '<button role="tab" aria-controls="p1" aria-selected="true">Rooms</button>'
+            . '<button role="tab" aria-controls="p2" aria-selected="false">Rates</button></div>'
+            . '<div id="p1">Every room looks out over the bay.</div>'
+            . '<div id="p2">Rates include breakfast for two people.</div>');
+
+        $this->assertMatchesRegularExpression('/id="p1"[^>]*data-state="open"/', $html);
+        $this->assertMatchesRegularExpression('/id="p2"[^>]*data-state="closed"/', $html);
+    }
 }

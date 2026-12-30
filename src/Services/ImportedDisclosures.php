@@ -67,7 +67,9 @@ class ImportedDisclosures
 
             $panel = $doc->getElementById(trim($trigger->getAttribute('aria-controls')));
             if ($panel instanceof DOMElement && self::pairIsSane($trigger, $panel)) {
-                $expanded = strtolower($trigger->getAttribute('aria-expanded')) === 'true';
+                // A tab says which one is showing with aria-selected instead.
+                $expanded = strtolower($trigger->getAttribute('aria-expanded')) === 'true'
+                    || strtolower($trigger->getAttribute('aria-selected')) === 'true';
                 self::wirePair($doc, $trigger, $panel, $expanded, $wired);
             }
         }
@@ -141,6 +143,13 @@ class ImportedDisclosures
     private static function pairIsSane(DOMElement $trigger, DOMElement $panel): bool
     {
         if ($trigger === $panel || self::contains($panel, $trigger)) {
+            return false;
+        }
+
+        // The importer strips handlers, so one that is here was written for
+        // this site: the control already works, and a second toggle on the
+        // same click would hide what the first one shows.
+        if (trim($trigger->getAttribute('onclick')) !== '') {
             return false;
         }
 
