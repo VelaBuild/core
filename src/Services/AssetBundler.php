@@ -124,17 +124,64 @@ class AssetBundler
         return $filename;
     }
 
-    /** Keep the 3 newest versions of each bundle for graceful rollback. */
+    /**
+     * Keep the 3 newest versions of each bundle for graceful rollback, and any
+     * version a saved page still links to: that page would lose its whole
+     * design the moment the file went.
+     */
     protected function pruneOld(string $name, string $type, string $keep): void
     {
         $pattern = $this->outputDir . "/{$name}-*." . $type;
         $files = glob($pattern) ?: [];
         usort($files, fn($a, $b) => filemtime($b) - filemtime($a));
-        foreach (array_slice($files, 3) as $f) {
-            if (basename($f) !== $keep) {
+        $old = array_values(array_filter(
+            array_slice($files, 3),
+            fn($f) => basename($f) !== $keep
+        ));
+        if ($old === []) {
+            return;
+        }
+
+        $used = $this->namedBySavedPages(array_map('basename', $old));
+        foreach ($old as $f) {
+            if (!in_array(basename($f), $used, true)) {
                 @unlink($f);
             }
         }
+    }
+
+    /**
+     * Which of these file names appear in the saved HTML pages.
+     *
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    protected function namedBySavedPages(array $names): array
+    {
+        $dir = config('vela.static.path', resource_path('static'));
+        if (!is_dir($dir)) {
+            return [];
+        }
+
+        $used = [];
+        $pages = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+        foreach ($pages as $page) {
+            if ($page->getExtension() !== 'html') {
+                continue;
+            }
+            $html = @file_get_contents($page->getPathname());
+            if ($html === false) {
+                // Unreadable: it may use any of them, so none can go.
+                return $names;
+            }
+            foreach (array_diff($names, $used) as $name) {
+                if (str_contains($html, $name)) {
+                    $used[] = $name;
+                }
+            }
+        }
+
+        return $used;
     }
 
     protected function resolvePath(string $file): string
