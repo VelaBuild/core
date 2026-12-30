@@ -3,6 +3,8 @@
 namespace VelaBuild\Core\Tests\Feature;
 
 use VelaBuild\Core\Models\Page;
+use VelaBuild\Core\Models\PageBlock;
+use VelaBuild\Core\Models\PageRow;
 use VelaBuild\Core\Tests\TestCase;
 
 class ContentImportTest extends TestCase
@@ -121,5 +123,34 @@ class ContentImportTest extends TestCase
 
         $page->refresh();
         $this->assertEquals($newTitle, $page->title);
+    }
+
+    public function test_a_page_keeps_its_widths_and_colours_through_its_file(): void
+    {
+        $page = Page::factory()->create(['status' => 'published', 'locale' => 'en']);
+        $row = PageRow::create(['page_id' => $page->id, 'name' => 'Hero', 'order_column' => 0, 'width' => 'full', 'padding' => '40px', 'background_color' => '#112233']);
+        PageBlock::create(['page_row_id' => $row->id, 'column_index' => 0, 'column_width' => 12, 'order_column' => 0, 'type' => 'html', 'content' => ['html' => '<p>Hi</p>'], 'text_color' => '#ffffff']);
+        $file = $this->tempPath . '/pages/' . $page->slug . '/config.json';
+        $import = function (array $config) use ($page, $file) {
+            file_put_contents($file, json_encode(['last_modified' => now()->addDay()->toISOString()] + $config));
+            \Illuminate\Support\Facades\Cache::forget('import-content-ran:' . now()->toDateString());
+            $this->artisan('vela:import-content');
+            $row = $page->rows()->with('blocks')->sole();
+
+            return [$row->width, $row->padding, $row->background_color, $row->blocks->sole()->text_color];
+        };
+
+        app(\VelaBuild\Core\Services\StaticSiteGenerator::class)->writeConfigJson($page->fresh());
+        $config = json_decode(file_get_contents($file), true);
+        $this->assertSame(['full', '40px', '#112233', '#ffffff'], $import($config));
+
+        // A file from before they were written says nothing about them.
+        $older = $config;
+        unset($older['rows'][0]['width'], $older['rows'][0]['padding'], $older['rows'][0]['background_color'], $older['rows'][0]['blocks'][0]['text_color']);
+        $this->assertSame(['full', '40px', '#112233', '#ffffff'], $import($older));
+
+        // One that lists them has the last word.
+        unset($config['rows'][0]['padding'], $config['rows'][0]['blocks'][0]['text_color']);
+        $this->assertSame(['full', null, '#112233', null], $import(['rows' => [['width' => 'full'] + $config['rows'][0]]] + $config));
     }
 }

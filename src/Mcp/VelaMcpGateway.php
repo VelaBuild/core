@@ -41,7 +41,7 @@ final class VelaMcpGateway
         $reads = ['site.describe', 'content.list', 'content.search', 'content.get', 'nav.get', 'scripts.get'];
         // Bodies are read back as blocks, but a client writes an article in Markdown and it is
         // converted here (see writable()); new articles live under /posts/.
-        $constraints = ['content.list' => ['max_page_size' => 100], 'content.create' => ['create_path_prefix' => '/posts/', 'featured_image' => true]];
+        $constraints = ['content.list' => ['max_page_size' => 100], 'content.update' => ['page_text' => true], 'content.create' => ['create_path_prefix' => '/posts/', 'featured_image' => true]];
         return ['capabilities' => array_map(fn ($key) => ['key' => $key, 'mode' => in_array($key, $reads, true) ? 'read' : 'write', 'revertible' => true, 'constraints' => $constraints[$key] ?? []], [...$reads, ...$this->writes()]), 'platform' => 'vela', 'platform_version' => app()->version(), 'adapter_version' => '1.0.0', 'content_types' => ['page', 'article'], 'preferred_body_format' => 'markdown', 'content_mapping' => null, 'limits' => ['max_list_page_size' => 100, 'max_resources_per_proposal' => 1], 'notes' => [], 'actions' => app(CompletedActions::class)->report()];
     }
 
@@ -163,7 +163,7 @@ final class VelaMcpGateway
                 $model = $this->model($type, $id);
                 $before = ['type' => $type, 'snapshot' => $this->snapshot($model, $type), 'resource' => $this->resource($model, $type, true)];
                 if (in_array($args['capability'], ['content.update', 'meta.update', 'schema.update'], true)) {
-                    $this->editable($args['capability'], $type, $args['payload'] ?? null);
+                    $this->editable($args['capability'], $type, $args['payload'] ?? null, $before['snapshot']['rows'] ?? []);
                     // JSON columns may reorder keys; the diff lists fields in the order asked.
                     $before['order'] = array_keys($args['payload']);
                 }
@@ -251,7 +251,7 @@ final class VelaMcpGateway
                 if ($revert) {
                     if ($p->capability === 'content.create') $model->delete();
                     elseif ($p->capability === 'content.delete') $model->restore();
-                    else $this->restore($model, $type, $p->before_snapshot['snapshot']);
+                    else $this->restore($model, $type, $p->before_snapshot['snapshot'], array_key_exists('body', $p->payload));
                 } elseif ($p->capability === 'content.delete') $model->delete();
                 else $this->write($model, $type, $this->writable($p, $type));
                 $after = $model->exists && ! $model->trashed() ? $this->resource($model->fresh(), $type, true) : ['external_id' => $type.':'.$model->getKey(), 'deleted' => true];
@@ -308,7 +308,7 @@ final class VelaMcpGateway
     }
 
     /** Whether a content or meta edit names only fields this page or article can take. */
-    private function editable(string $capability, string $type, mixed $payload): void
+    private function editable(string $capability, string $type, mixed $payload, array $rows = []): void
     {
         abort_unless(is_array($payload) && $payload !== [], 422);
         if ($capability === 'schema.update') {
@@ -322,8 +322,9 @@ final class VelaMcpGateway
             $allowed = $type === 'page' ? ['title', 'description'] : ['description'];
             abort_unless(array_diff(array_keys($payload), $allowed) === [] && collect($payload)->every(fn ($value) => is_string($value) && mb_strlen($value) <= 500), 422);
         } elseif ($type === 'page') {
-            // A page body is its rows of blocks, which are edited in the page builder.
-            abort_if(array_key_exists('body', $payload) || array_key_exists('excerpt', $payload), 422);
+            abort_if(array_key_exists('excerpt', $payload), 422);
+            // A page body is its rows of blocks: their words can change, how they are built is for the page builder.
+            abort_if(array_key_exists('body', $payload) && in_array(PageBody::changes($rows, $payload['body']), [null, []], true), 422, 'Only the text of a page can be changed here: keep its rows, blocks, addresses, forms and code as they are.');
         }
     }
 
@@ -361,6 +362,9 @@ final class VelaMcpGateway
                 ? array_filter(['meta_title' => $payload['title'] ?? null, 'meta_description' => $payload['description'] ?? null], fn ($value) => $value !== null)
                 : ['description' => $payload['description']];
         }
+        if ($type === 'page') {
+            return $payload;
+        }
         if (array_key_exists('body', $payload)) {
             $decoded = json_decode((string) $payload['body'], true);
             $payload['content'] = is_array($decoded) && is_array($decoded['blocks'] ?? null) ? $payload['body'] : MarkdownToEditorJs::convert((string) $payload['body']);
@@ -384,13 +388,18 @@ final class VelaMcpGateway
             ? ['title','slug','locale','status','meta_title','meta_description','structured_data','custom_css','custom_js','order_column','parent_id']
             : ['title','slug','description','keyword','content','status','published_at'];
         $fields = array_intersect_key($payload, array_flip($allowed));
-        abort_if($model->exists && $fields === [] && ! ($type === 'article' && array_key_exists('taxonomies', $payload)), 422);
+        $text = $type === 'page' && $model->exists && array_key_exists('body', $payload) ? PageBody::changes($this->snapshot($model, $type)['rows'], $payload['body']) : [];
+        abort_if($text === null, 409);
+        abort_if($model->exists && $fields === [] && $text === [] && ! ($type === 'article' && array_key_exists('taxonomies', $payload)), 422);
         if (! $model->exists) {
             abort_unless(isset($fields['title']), 422);
             $fields['status'] ??= 'draft';
         }
         $schema = array_key_exists('structured_data', $fields) ? ['structured_data' => $fields['structured_data']] : [];
         $model->fill(array_diff_key($fields, $schema))->forceFill($schema)->save();
+        if ($text !== []) {
+            PageBody::write($model, $text);
+        }
         if ($type === 'article' && array_key_exists('taxonomies', $payload)) {
             $taxonomies = $payload['taxonomies'];
             abort_unless(is_array($taxonomies) && array_keys($taxonomies) === ['category'] && is_array($taxonomies['category']) && array_is_list($taxonomies['category']), 422);
@@ -418,6 +427,11 @@ final class VelaMcpGateway
             return false;
         }
         unset($current['modified_at'], $recorded['modified_at']);
+        if (($current['type'] ?? null) === 'page') {
+            // A page's body holds times of its own, of each row and block, and the hash covers them.
+            unset($current['content_hash'], $recorded['content_hash']);
+            [$current['body'], $recorded['body']] = [PageBody::withoutTimes($current['body'] ?? null), PageBody::withoutTimes($recorded['body'] ?? null)];
+        }
 
         // The snapshot comes back from a MySQL JSON column, which stores object keys in its own
         // order, so both sides are compared with their keys sorted.
@@ -436,7 +450,7 @@ final class VelaMcpGateway
         return array_map(fn (mixed $item): mixed => $this->sortedKeys($item), $value);
     }
 
-    private function restore(Model $model, string $type, array $snapshot): void
+    private function restore(Model $model, string $type, array $snapshot, bool $text = false): void
     {
         $fields = $snapshot['fields'];
         if ($type === 'page' && ! array_key_exists('structured_data', $fields) && $model->structured_data !== null) {
@@ -444,5 +458,6 @@ final class VelaMcpGateway
         }
         $model->forceFill($fields)->save();
         if ($type === 'article') $model->categories()->sync($snapshot['categories']);
+        elseif ($text) PageBody::write($model, PageBody::contents($snapshot['rows'] ?? []));
     }
 }

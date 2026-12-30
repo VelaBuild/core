@@ -155,7 +155,7 @@ class VelaMcpGatewayTest extends PackageTestCase
         $gateway->call('apply', ['proposal_id' => 'approved', 'external_ref' => $body['external_ref']]);
         $this->assertStringContainsString('<strong>text</strong>', json_encode(json_decode($article->fresh()->content, true), JSON_UNESCAPED_SLASHES));
 
-        // An article has no SEO title of its own, and a page body is edited in the page builder.
+        // An article has no SEO title of its own, and a page body is its rows of blocks.
         foreach ([['meta.update', 'article:'.$article->id, ['title' => 'X']], ['content.update', 'page:'.$page->id, ['body' => 'X']]] as $i => [$capability, $target, $payload]) {
             try {
                 $gateway->call('propose', ['capability' => $capability, 'target_external_id' => $target, 'payload' => $payload, 'rationale' => 'r', 'idempotency_key' => 'refused-'.$i]);
@@ -163,6 +163,83 @@ class VelaMcpGatewayTest extends PackageTestCase
             } catch (HttpException $e) {
                 $this->assertSame(422, $e->getStatusCode());
             }
+        }
+    }
+
+    public function test_the_words_of_a_page_are_changed_and_put_back_and_its_design_is_left_alone(): void
+    {
+        $gateway = app(VelaMcpGateway::class);
+        $page = \VelaBuild\Core\Models\Page::create(['title' => 'Hosting', 'slug' => 'hosting', 'status' => 'published', 'locale' => 'en']);
+        $row = \VelaBuild\Core\Models\PageRow::create(['page_id' => $page->id, 'name' => 'Hero', 'width' => 'contained', 'order_column' => 0]);
+        $block = fn (string $type, array $content, int $order) => \VelaBuild\Core\Models\PageBlock::create(['page_row_id' => $row->id, 'column_index' => 0, 'column_width' => 12, 'order_column' => $order, 'type' => $type, 'content' => $content, 'settings' => []]);
+        // Stored text is escaped twice in a body: once in the block, once in the body around it.
+        $html = $block('html', ['html' => '<section class="hero"><h1>Fast hosting</h1><p>We host it.</p><form action="/join"><input name="mail"></form></section>'], 0);
+        $cta = $block('cta', ['heading' => 'Start', 'primary_button_url' => '/join'], 1);
+        $faq = $block('accordion', ['items' => [['title' => 'Is it fast?', 'content' => 'Yes.']]], 2);
+        $constraint = collect($gateway->call('site.describe', [])['capabilities'])->firstWhere('key', 'content.update')['constraints'];
+        $this->assertSame(['page_text' => true], $constraint);
+
+        $body = fn (): string => $gateway->call('content.get', ['external_id' => 'page:'.$page->id])['data']['body'];
+        $in = fn (string $from, string $to): string => str_replace(substr(json_encode(substr(json_encode($from), 1, -1)), 1, -1), substr(json_encode(substr(json_encode($to), 1, -1)), 1, -1), $body());
+        $propose = fn (string $new, string $key) => $gateway->call('propose', ['capability' => 'content.update', 'target_external_id' => 'page:'.$page->id, 'payload' => ['body' => $new], 'rationale' => 'Answer the question', 'idempotency_key' => $key]);
+        $refused = [
+            'script' => $in('We host it.', 'We host it.<script>alert(1)</script>'),
+            'handler' => $in('We host it.', '<b onclick="x()">We host it.</b>'),
+            'form lost' => $in('<form action="/join"><input name="mail"></form>', ''),
+            'form sent elsewhere' => $in('action="/join"', 'action="https://elsewhere.test"'),
+            'unclosed' => $in('We host it.', '<div>We host it.'),
+            'address' => str_replace('_button_url\\":\\"\\\\\\/join', '_button_url\\":\\"\\\\\\/away', $body()),
+            'field' => str_replace('\\"heading\\":', '\\"extra\\":\\"x\\",\\"heading\\":', $body()),
+            'type' => str_replace('"type":"cta"', '"type":"html"', $body()),
+            'width' => str_replace('contained', 'full', $body()),
+            'block gone' => json_encode([['row' => json_decode($body(), true)[0]['row'], 'blocks' => array_slice(json_decode($body(), true)[0]['blocks'], 0, 2)]]),
+            'nothing' => $body(),
+            'markdown' => 'New text',
+        ];
+        foreach ($refused as $why => $new) {
+            $why === 'nothing' || $this->assertNotSame($body(), $new, $why);
+            try {
+                $propose($new, 'refused-'.$why);
+                $this->fail('Expected 422 for '.$why);
+            } catch (HttpException $e) {
+                $this->assertSame(422, $e->getStatusCode(), $why);
+            }
+        }
+
+        $new = $in('We host it.', 'Managed hosting costs <strong>€9</strong> a month.');
+        $new = str_replace(substr(json_encode('{"title":"Is it fast?","content":"Yes."}'), 1, -1), substr(json_encode('{"title":"Is it fast?","content":"Yes."},{"title":"What does it cost?","content":"From 9 euro."}'), 1, -1), $new);
+        $prepared = $propose($new, 'words-1');
+        $this->assertSame(['body', $body(), $new], [$prepared['diff']['operations'][0]['field'], $prepared['diff']['operations'][0]['before'], $prepared['diff']['operations'][0]['after']]);
+        $this->assertStringNotContainsString('€9', $html->fresh()->content['html']);
+
+        $this->travel(5)->seconds();
+        $before = $page->fresh()->updated_at;
+        $gateway->call('apply', ['proposal_id' => 'approved', 'external_ref' => $prepared['external_ref']]);
+        $this->assertStringContainsString('costs <strong>€9</strong> a month.</p><form action="/join">', $html->fresh()->content['html']);
+        $this->assertSame('What does it cost?', $faq->fresh()->content['items'][1]['title']);
+        $this->assertSame('Start', $cta->fresh()->content['heading']);
+        $this->assertTrue($page->fresh()->updated_at->gt($before));
+        $this->get('/hosting')->assertOk()->assertSee('a month.');
+
+        // A later title change that is undone leaves this one undoable.
+        $title = $gateway->call('propose', ['capability' => 'content.update', 'target_external_id' => 'page:'.$page->id, 'payload' => ['title' => 'Managed'], 'rationale' => 'r', 'idempotency_key' => 'title-1']);
+        $again = $propose($in('Fast hosting', 'Quick hosting'), 'words-2');
+        $this->travel(5)->seconds();
+        $gateway->call('apply', ['proposal_id' => 'approved', 'external_ref' => $again['external_ref']]);
+        $this->travel(5)->seconds();
+        $gateway->call('revert', ['proposal_id' => 'approved', 'external_ref' => $again['external_ref']]);
+        $this->travel(5)->seconds();
+        $gateway->call('revert', ['proposal_id' => 'approved', 'external_ref' => $prepared['external_ref']]);
+        $this->assertStringContainsString('<p>We host it.</p>', $html->fresh()->content['html']);
+        $this->assertCount(1, $faq->fresh()->content['items']);
+
+        // Edited in the page builder since it was prepared: refused.
+        $cta->update(['content' => ['heading' => 'Begin', 'primary_button_url' => '/join']]);
+        try {
+            $gateway->call('apply', ['proposal_id' => 'approved', 'external_ref' => $title['external_ref']]);
+            $this->fail('Expected 409');
+        } catch (HttpException $e) {
+            $this->assertSame(409, $e->getStatusCode());
         }
     }
 
