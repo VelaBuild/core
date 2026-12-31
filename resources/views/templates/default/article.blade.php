@@ -141,7 +141,7 @@ if (!function_exists('renderMarkdown')) {
                                                 $withHeadings = !empty($block['data']['withHeadings']);
                                             @endphp
                                             @if(is_array($rows) && count($rows))
-                                                <div class="my-6 overflow-x-auto">
+                                                <div class="my-6 overflow-x-auto" style="overflow-x: auto">
                                                     <table class="min-w-full border border-gray-200 text-sm">
                                                         @if($withHeadings)
                                                             <thead class="bg-gray-100"><tr>
