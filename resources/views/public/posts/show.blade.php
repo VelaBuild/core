@@ -106,11 +106,12 @@
                                             @break
                                         @case('list')
                                             @if(isset($block['data']['items']) && is_array($block['data']['items']))
-                                                <ul class="list-disc list-inside mb-4 space-y-2">
+                                                @php $listTag = ($block['data']['style'] ?? 'unordered') === 'ordered' ? 'ol' : 'ul'; @endphp
+                                                <{{ $listTag }} class="{{ $listTag === 'ol' ? 'list-decimal' : 'list-disc' }} list-inside mb-4 space-y-2">
                                                     @foreach($block['data']['items'] as $item)
-                                                        <li class="leading-relaxed">{!! renderMarkdown($item) !!}</li>
+                                                        <li class="leading-relaxed">{!! renderMarkdown(is_array($item) ? ($item['content'] ?? '') : $item) !!}</li>
                                                     @endforeach
-                                                </ul>
+                                                </{{ $listTag }}>
                                             @endif
                                             @break
                                         @case('image')
@@ -125,9 +126,7 @@
                                             @endif
                                             @break
                                         @default
-                                            @if(isset($block['data']['text']))
-                                                <p class="mb-4 leading-relaxed">{{ $block['data']['text'] }}</p>
-                                            @endif
+                                            @include('vela::templates._partials.article-other-block')
                                     @endswitch
                                 @endforeach
                             @else

@@ -174,9 +174,7 @@ if (!function_exists('renderMarkdown')) {
                                             @endif
                                             @break
                                         @default
-                                            @if(isset($block['data']['text']))
-                                                <p class="mb-4 leading-relaxed">{{ $block['data']['text'] }}</p>
-                                            @endif
+                                            @include('vela::templates._partials.article-other-block')
                                     @endswitch
                                 @endforeach
                             @else
