@@ -92,11 +92,12 @@ if (!function_exists('renderMarkdown')) {
                             @break
                         @case('list')
                             @if(isset($block['data']['items']) && is_array($block['data']['items']))
-                                <ul>
+                                @php $listTag = ($block['data']['style'] ?? 'unordered') === 'ordered' ? 'ol' : 'ul'; @endphp
+                                <{{ $listTag }}>
                                     @foreach($block['data']['items'] as $item)
-                                        <li>{!! renderMarkdown($item) !!}</li>
+                                        <li>{!! renderMarkdown(is_array($item) ? ($item['content'] ?? '') : $item) !!}</li>
                                     @endforeach
-                                </ul>
+                                </{{ $listTag }}>
                             @endif
                             @break
                         @case('image')
@@ -129,9 +130,7 @@ if (!function_exists('renderMarkdown')) {
                             <hr style="margin:2rem 0;border:none;border-top:1px solid #ddd;">
                             @break
                         @default
-                            @if(isset($block['data']['text']))
-                                <p>{{ $block['data']['text'] }}</p>
-                            @endif
+                            @include('vela::templates._partials.article-other-block')
                     @endswitch
                 @endforeach
             @else
