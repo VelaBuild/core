@@ -15,7 +15,7 @@ class MetaTagsHelper
         $appName = app(\VelaBuild\Core\Services\SiteContext::class)->getName();
         $title = $content->translated_title . ' - ' . $appName;
         $description = $content->translated_description
-            ? \Str::limit($content->translated_description, 160)
+            ? self::shortened($content->translated_description)
             : 'Explore content on ' . $appName . '.';
         $keywords = $content->keyword
             ? $content->keyword
@@ -46,6 +46,25 @@ class MetaTagsHelper
             'article_section' => $content->categories->first()->translated_name ?? null,
             'article_tags' => $content->categories->pluck('translated_name')->implode(', '),
         ];
+    }
+
+    /**
+     * A description as a search result can show it: whole when it is about that long, else its first
+     * sentences that fit, else cut between two words. Never "shows the price on scr...".
+     */
+    public static function shortened(string $text, int $limit = 170): string
+    {
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+        // Stored that way by earlier versions: what is left of the last word goes.
+        $text = (string) preg_replace('/\s+\S*\.{3,}$/u', '…', $text);
+        if (mb_strlen($text) > $limit) {
+            $start = mb_substr($text, 0, $limit + 2);
+            $text = preg_match('/^.{69,}[.!?](?=\s\p{Lu})/us', $start, $whole) === 1
+                ? $whole[0]
+                : preg_replace('/\s+\S*$/u', '', mb_substr($text, 0, $limit)) . '…';
+        }
+
+        return (string) preg_replace('/[\s,;:.–—-]+…$/u', '…', $text);
     }
 
     /**
