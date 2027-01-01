@@ -4,6 +4,7 @@ namespace VelaBuild\Core\Helpers;
 
 use VelaBuild\Core\Models\Content;
 use VelaBuild\Core\Models\Category;
+use VelaBuild\Core\Models\Page;
 
 class MetaTagsHelper
 {
@@ -103,6 +104,33 @@ class MetaTagsHelper
     public static function pageSchema(array $objects): string
     {
         return (string) json_encode(['@context' => 'https://schema.org', '@graph' => array_values($objects)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * The schema.org objects a page prints: those stored with it and, on the homepage, the company
+     * the website belongs to, unless the stored ones already describe a business.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function pageObjects(Page $page): array
+    {
+        $objects = is_array($page->structured_data) ? array_values($page->structured_data) : [];
+        $name = app(\VelaBuild\Core\Services\SiteContext::class)->getName();
+        if ($page->slug !== 'home' || in_array(trim($name), ['', 'Laravel'], true)) {
+            return $objects;
+        }
+        $types = array_merge([], ...array_map(fn ($object) => (array) ($object['@type'] ?? []), $objects));
+        $aboutThePage = ['WebPage', 'WebSite', 'BreadcrumbList', 'FAQPage', 'ItemList', 'ImageObject', 'VideoObject', 'Product', 'Service', 'SoftwareApplication', 'WebApplication'];
+        if (array_diff($types, $aboutThePage) !== []) {
+            return $objects;
+        }
+        $icon = 'storage/pwa-icons/icon-512x512.png';
+        $objects[] = array_filter(['@type' => 'Organization', 'name' => $name, 'url' => url('/'), 'logo' => file_exists(public_path($icon)) ? asset($icon) : null]);
+        if (!in_array('WebSite', $types, true)) {
+            $objects[] = ['@type' => 'WebSite', 'name' => $name, 'url' => url('/')];
+        }
+
+        return $objects;
     }
 
     /**
